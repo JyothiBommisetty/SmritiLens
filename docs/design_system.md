@@ -1,7 +1,7 @@
 # RElens — Design System
 
 > AI-Powered Wearable Memory Assistance System
-> Milestone 1 — Task 1.0 (Reusable UI Component Library)
+> Milestone 1 — Task 1.0 (Reusable UI Component Library) & Task 1.1 (Patient Dashboard)
 
 The design system is the single source of truth for SmritiLens UI. It provides
 tokens (`core/ui/theme`) and reusable, stateless composables
@@ -43,6 +43,7 @@ Design principles:
 | ------------------------ | -------- | ------------------------------ |
 | `Dimensions.QuickActionMinHeight` | 64.dp | Quick action targets     |
 | `Dimensions.LoadingIndicatorSize` | 48.dp | Progress indicator       |
+| `Dimensions.EmergencyButtonHeight` | 64.dp | Emergency button height |
 | `Dimensions.CardContentPadding`   | 16.dp | Standard card inset      |
 | `Dimensions.MaxContentWidth`      | 560.dp | Content width cap        |
 | `Dimensions.DialogMaxWidth`       | 400.dp | Dialog width cap         |
@@ -112,9 +113,10 @@ App-specific styles derived from the scale. All are extensions on `Typography`
 
 | Extension          | Based on      | Used by                |
 | ------------------ | ------------- | ---------------------- |
-| `clockDisplay()`   | `displayLarge` 64sp light | `LargeClock`     |
+| `clockDisplay()`   | `displayLarge` 64sp light | `LargeClock`, `OrientationCard` |
 | `clockLabel()`     | `labelLarge` spaced 2sp   | `LargeClock`     |
 | `sectionHeaderTitle()` | `titleLarge` SemiBold | `SectionHeader` |
+| `greetingText()`   | `headlineMedium` SemiBold | Home greeting |
 | `cardTitle()`      | `titleMedium` SemiBold | Cards, `QuickActionButton` |
 | `cardBody()`       | `bodyMedium` 22sp line   | Card descriptions |
 | `statusLabel()`    | `labelMedium` SemiBold | `ReminderCard` badge |
@@ -130,11 +132,11 @@ derives from dynamic color (Android 12+) or the light/dark palettes in
 | `primary` / `onPrimary` | Primary actions, clock display   |
 | `primaryContainer` / `onPrimaryContainer` | Quick actions |
 | `secondaryContainer` / `onSecondaryContainer` | Keyword tags, completed badges |
-| `tertiaryContainer` / `onTertiaryContainer` | Active orientation card |
-| `error` / `onError` | Destructive actions (`DangerButton`) |
+| `tertiaryContainer` / `onTertiaryContainer` | Active capture-angle card, positive memory |
+| `error` / `onError` | Destructive actions (`DangerButton`, `EmergencyButton`) |
 | `errorContainer` / `onErrorContainer` | Cancelled status badge |
-| `surfaceContainerLow` | Standard cards |
-| `surfaceContainerHigh` | Info cards, orientation inactive, dialog |
+| `surfaceContainerLow` | Standard cards, temporal orientation card |
+| `surfaceContainerHigh` | Info cards, inactive capture-angle card, dialog |
 | `surfaceContainerHighest` | Dismissed status badge |
 | `onSurface` | Primary text |
 | `onSurfaceVariant` | Secondary text, descriptions |
@@ -151,6 +153,7 @@ PrimaryButton(text = "Save", onClick = { /* ... */ })
 SecondaryButton(text = "Cancel", onClick = { /* ... */ })
 DangerButton(text = "Delete", onClick = { /* ... */ })
 QuickActionButton(title = "Camera", subtitle = "Recognize a face", onClick = { /* ... */ })
+EmergencyButton(text = "Emergency", onClick = { /* ... */ })
 ```
 
 - `PrimaryButton` — filled `Button` (primary).
@@ -158,7 +161,9 @@ QuickActionButton(title = "Camera", subtitle = "Recognize a face", onClick = { /
 - `DangerButton` — filled `Button` in `error`/`onError`.
 - `QuickActionButton` — full-width elevated card (≥ 64dp) in
   `primaryContainer`, the large-target shortcut for the app's main actions
-  (used for the Home hub).
+  (used for the Home dashboard).
+- `EmergencyButton` — full-width, 64dp-tall filled `Button` in `error`/`onError`
+  for the always-visible emergency action at the bottom of the dashboard.
 - All buttons accept `text`, `onClick`, optional `modifier`, and `enabled`,
   and guarantee a ≥ 48dp touch target.
 
@@ -169,15 +174,23 @@ InfoCard(title = "Reminder", description = "Next check at 8:00 AM")
 ReminderCard(title = "Morning medication", timeText = "8:00 AM", status = ReminderStatus.ACTIVE)
 MemoryCard(title = "Garden walk", summary = "A quiet walk in the garden.", dateText = "Today",
            keywords = listOf("garden", "walk"))
-OrientationCard(title = "Front", description = "Face the camera.", isActive = true)
+OrientationCard(dayText = "Wednesday", dateText = "August 5", timeText = "10:24 AM")
+CaptureAngleCard(title = "Front", description = "Face the camera.", isActive = true)
+PositiveMemoryCard(text = "You spoke with Sarah yesterday.")
 ```
 
 - `InfoCard` — neutral informational container.
 - `ReminderCard` — reminder with a status badge mapped from
   `core/model/ReminderStatus` (`Active`, `Completed`, `Dismissed`, `Cancelled`).
 - `MemoryCard` — title, date, summary, and wrapping keyword tags.
-- `OrientationCard` — capture-angle guidance; highlights
-  (`tertiaryContainer`) when `isActive`.
+- `OrientationCard` — temporal orientation for the dashboard: current day,
+  date, and time centered on a `surfaceContainerLow` card with the 64sp
+  `clockDisplay()` time. Stateless — the caller updates `dayText`/`dateText`/
+  `timeText` (e.g. from a `HomeViewModel` clock loop).
+- `CaptureAngleCard` — capture-angle guidance (was `OrientationCard` in
+  Task 1.0); highlights (`tertiaryContainer`) when `isActive`.
+- `PositiveMemoryCard` — a `tertiaryContainer` card showing a single
+  affirmative memory line ("You spoke with Sarah yesterday.").
 
 ### Display
 
@@ -221,7 +234,8 @@ if (showDialog) {
 
 1. Every tappable element is at least 48 × 48dp.
 2. All text styles use `sp` and scale with the system font size.
-3. Body text never drops below 14sp (`bodyMedium`); large clock text is 64sp.
+3. Body text never drops below 14sp (`bodyMedium`); large clock text is 64sp
+   and the dashboard greeting is 28sp (`headlineMedium`).
 4. Color is never the only signal: status is also conveyed by text labels
    (badges), and orientation by title text.
 5. Interactive cards expose click semantics through the Material `Card`
@@ -229,11 +243,23 @@ if (showDialog) {
 6. Contrast is guaranteed by pairing container roles with their matching
    `on*` content roles from the same color scheme.
 
-## Component Showcase
+## Patient Dashboard (`feature/home`)
 
-`feature/home/HomeScreen` renders every component with sample preview data and
-doubles as the app's navigation hub (each destination is a
-`QuickActionButton`). It contains no business logic and no fake patient data.
+Since Task 1.1, `feature/home/HomeScreen` is the patient dashboard rather than
+a component showcase. It composes the library with sample data only:
+
+- time-based greeting (`greetingText()`)
+- temporal `OrientationCard` (day, date, time — refreshed every minute by
+  `HomeViewModel`'s clock loop)
+- `PositiveMemoryCard` (placeholder affirmative memory)
+- `ReminderCard` for the next reminder (placeholder)
+- four `QuickActionButton`s: Who Is This?, Start Conversation, Search Memory,
+  Emergency
+- Today's Memories section (`EmptyState` fallback or `MemoryCard`s)
+- an always-visible bottom `EmergencyButton`
+
+It contains no business logic, no fake patient identity data, and no
+repository/Room/AI access. Sample content lives in `HomeViewModel`'s companion.
 
 ## Usage Rules
 

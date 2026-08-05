@@ -2,7 +2,7 @@
 
 > AI-Powered Wearable Memory Assistance System
 > Milestone 0 — Tasks 0.1 (Foundation), 0.2 (Local Persistence) & 0.3 (AI Abstraction)
-> Milestone 1 — Task 1.0 (Design System)
+> Milestone 1 — Tasks 1.0 (Design System) & 1.1 (Patient Dashboard)
 
 This document describes the Clean Architecture foundation established for the
 RElens (SmritiLens) Android application.
@@ -32,7 +32,8 @@ RElens (SmritiLens) Android application.
 
 The codebase follows a unidirectional, clean architecture split into layers.
 By Milestone 1 the persistence layer (Task 0.2), the AI abstraction layer
-(Task 0.3), and the reusable design system (Task 1.0) are in place:
+(Task 0.3), the reusable design system (Task 1.0), and the patient dashboard
+(Task 1.1) are in place:
 `data/local` (Room), `data/repository` (DAO-delegating implementations),
 `domain/repository` (contracts), `di` (Hilt module), `core/model` (shared
 enums), `core/ai` (contracts, models, exceptions, placeholders for every AI
@@ -56,6 +57,7 @@ com.smritilens.re_lens
 │       │                     #   AppTopBar, AppScaffold, PrimaryButton,
 │       │                     #   SecondaryButton, DangerButton, QuickActionButton,
 │       │                     #   InfoCard, ReminderCard, MemoryCard, OrientationCard,
+│       │                     #   CaptureAngleCard, PositiveMemoryCard, EmergencyButton,
 │       │                     #   SectionHeader, EmptyState, LoadingIndicator,
 │       │                     #   LargeClock, ConfirmationDialog
 │       └── theme/            # Color, Theme, Type + design tokens (Task 1.0)
@@ -73,7 +75,7 @@ com.smritilens.re_lens
 ├── feature/                  # One package per app feature
 │   ├── splash/               # 2 s delay, then auto-navigates to Home
 │   ├── onboarding/           # Placeholder screen
-│   ├── home/                 # Design-system showcase + navigation hub
+│   ├── home/                 # Patient dashboard (Task 1.1, sample data only)
 │   ├── people/               # Placeholder screen
 │   ├── camera/               # Placeholder screen
 │   ├── conversation/         # Placeholder screen
@@ -141,7 +143,7 @@ feature/<name>/
 | ------------ | --------------- | --------------------------------------- |
 | splash       | `SplashRoute`   | 2 s delay → Home (ViewModel is wired)   |
 | onboarding   | `OnboardingRoute`| Placeholder, back to Home              |
-| home         | `HomeRoute`     | Hub: buttons to all other features      |
+| home         | `HomeRoute`     | Patient dashboard: greeting, orientation, positive memory, next reminder, quick actions, today's memories, emergency (sample data) |
 | people       | `PeopleRoute`   | Placeholder, back to Home               |
 | camera       | `CameraRoute`   | Placeholder, back to Home               |
 | conversation | `ConversationRoute`| Placeholder, back to Home             |
@@ -156,9 +158,11 @@ compile-time-safe navigation via `composable<Route>` / `navigate(Route)` /
 
 > Per Milestone 0 scope, screens render a placeholder ("Camera Screen", etc.)
 > with **no functionality** and no business logic. Only `SplashViewModel`
-> drives navigation (auto-advance). The other `@HiltViewModel`s are present as
-> the required per-feature skeleton and will be wired to their screens as each
-> feature gains real state in later milestones.
+> drives navigation (auto-advance). `HomeViewModel` gained real dashboard
+> state (clock loop + hardcoded samples) in Task 1.1 but still holds no
+> business logic. The remaining `@HiltViewModel`s are present as the required
+> per-feature skeleton and will be wired to their screens as each feature
+> gains real state in later milestones.
 
 ## Navigation
 
@@ -187,18 +191,21 @@ Design system (Task 1.0) — see `docs/design_system.md` for the full reference
   back action.
 - `components/AppScaffold` — standard scaffold (top bar + content box) used by
   every screen so all placeholders share identical chrome and insets handling.
-- `components/` (Task 1.0) — 13 stateless components: `PrimaryButton`,
-  `SecondaryButton`, `DangerButton`, `QuickActionButton`, `InfoCard`,
-  `ReminderCard`, `MemoryCard`, `SectionHeader`, `EmptyState`,
-  `LoadingIndicator`, `LargeClock`, `OrientationCard`, `ConfirmationDialog`.
+- `components/` (Task 1.0) — 15 stateless components: `PrimaryButton`,
+  `SecondaryButton`, `DangerButton`, `QuickActionButton`, `EmergencyButton`,
+  `InfoCard`, `ReminderCard`, `MemoryCard`, `OrientationCard`,
+  `CaptureAngleCard`, `PositiveMemoryCard`, `SectionHeader`, `EmptyState`,
+  `LoadingIndicator`, `LargeClock`, `ConfirmationDialog`.
   All are Material 3 based, theme/dynamic-color aware, and enforce a ≥ 48dp
   touch target.
 - `theme/` — `RElensTheme` (dynamic color on Android 12+, light/dark schemes),
   `Color`, `Typography`, plus design tokens: `Spacing`, `Dimensions`,
   `Elevations`, `CornerRadius`, `AnimationDurations`, `Accessibility`, and
   `TypographyExtensions`.
-- `feature/home` (Task 1.0) — the Home screen now doubles as the component
-  showcase (sample preview data only) and remains the navigation hub.
+- `feature/home` (Task 1.1) — the Home screen is now the patient dashboard
+  (time-based greeting, temporal orientation, positive memory, next reminder,
+  quick actions, today's memories, emergency) rendered with sample data from
+  `HomeViewModel`. It no longer doubles as a component showcase.
 
 ## Dependency Injection
 
@@ -246,6 +253,9 @@ version catalog is off-limits.
   library plus existing `core/common` / `core/model` types.
 - Task 1.0 added **no** dependencies and no icons: the design system is built
   entirely on the existing Material 3 primitives and typography.
+- Task 1.1 added **no** dependencies and made no repository/Room/AI/navigation
+  changes: the dashboard composes existing components with hardcoded sample
+  state from `HomeViewModel`.
 - No TODOs, no fake implementations, no commented-out code. Placeholder AI
   engines throw `UnsupportedOperationException("Not implemented yet.")`.
 - `domain/usecase` and `core/util` remain reserved empty packages via
@@ -267,9 +277,16 @@ version catalog is off-limits.
 - **Milestone 1 — Task 1.0 (done):** Design system. Design tokens in
   `core/ui/theme` (spacing, dimensions, elevations, corner radius, animation,
   accessibility, typography extensions), a full accessible Material 3 type
-  scale, and 13 reusable stateless components in `core/ui/components`. Home
-  screen is now the component showcase and still navigates to every feature.
+  scale, and 15 reusable stateless components in `core/ui/components`.
   See `docs/design_system.md`.
+- **Milestone 1 — Task 1.1 (done):** Patient dashboard. `HomeScreen` was
+  converted from the component showcase into a production-ready dashboard
+  (time-based greeting, temporal `OrientationCard`, `PositiveMemoryCard`,
+  next-reminder `ReminderCard`, four `QuickActionButton`s, Today's Memories
+  with `EmptyState` fallback, bottom `EmergencyButton`). `HomeUiState` was
+  expanded (`Loading` + `Dashboard`) and `HomeViewModel` feeds it with a
+  per-minute clock loop and hardcoded sample data — no repositories, Room,
+  AI, business logic, or navigation changes.
 - **Milestone 1 (future):** `core/util` fill-in; onboarding flow; Settings
   persistence (DataStore); wire repositories into feature ViewModels/use cases.
 - **Milestone 2 (future):** `domain/usecase` fill-in; real engine

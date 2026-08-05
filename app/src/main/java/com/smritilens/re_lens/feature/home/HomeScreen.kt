@@ -3,31 +3,29 @@ package com.smritilens.re_lens.feature.home
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import com.smritilens.re_lens.core.model.ReminderStatus
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.smritilens.re_lens.core.ui.components.AppScaffold
-import com.smritilens.re_lens.core.ui.components.ConfirmationDialog
-import com.smritilens.re_lens.core.ui.components.DangerButton
+import com.smritilens.re_lens.core.ui.components.EmergencyButton
 import com.smritilens.re_lens.core.ui.components.EmptyState
-import com.smritilens.re_lens.core.ui.components.InfoCard
-import com.smritilens.re_lens.core.ui.components.LargeClock
 import com.smritilens.re_lens.core.ui.components.LoadingIndicator
 import com.smritilens.re_lens.core.ui.components.MemoryCard
 import com.smritilens.re_lens.core.ui.components.OrientationCard
-import com.smritilens.re_lens.core.ui.components.PrimaryButton
+import com.smritilens.re_lens.core.ui.components.PositiveMemoryCard
 import com.smritilens.re_lens.core.ui.components.QuickActionButton
 import com.smritilens.re_lens.core.ui.components.ReminderCard
-import com.smritilens.re_lens.core.ui.components.SecondaryButton
 import com.smritilens.re_lens.core.ui.components.SectionHeader
 import com.smritilens.re_lens.core.ui.theme.Spacing
+import com.smritilens.re_lens.core.ui.theme.greetingText
 
 @Composable
 fun HomeScreen(
@@ -40,81 +38,116 @@ fun HomeScreen(
     onNavigateToEmergency: () -> Unit,
     onNavigateToSettings: () -> Unit
 ) {
-    var showConfirmation by remember { mutableStateOf(false) }
+    val viewModel: HomeViewModel = hiltViewModel()
+    val uiState by viewModel.uiState.collectAsState()
 
-    AppScaffold(title = "Home") {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = Spacing.MD, vertical = Spacing.MD),
-            verticalArrangement = Arrangement.spacedBy(Spacing.LG)
-        ) {
-            SectionHeader(title = "Clock", subtitle = "Always-on time display")
-            LargeClock(timeText = "10:24", label = "Good morning")
-
-            SectionHeader(title = "Buttons", subtitle = "Three-level action hierarchy")
-            PrimaryButton(text = "Primary button", onClick = {})
-            SecondaryButton(text = "Secondary button", onClick = {})
-            DangerButton(text = "Danger button", onClick = {})
-            QuickActionButton(
-                title = "Quick action",
-                subtitle = "Large target for frequent tasks",
-                onClick = {}
-            )
-
-            SectionHeader(title = "Navigate", subtitle = "Every feature in one tap")
-            QuickActionButton(title = "Onboarding", onClick = onNavigateToOnboarding)
-            QuickActionButton(title = "People", onClick = onNavigateToPeople)
-            QuickActionButton(title = "Camera", onClick = onNavigateToCamera)
-            QuickActionButton(title = "Conversation", onClick = onNavigateToConversation)
-            QuickActionButton(title = "Memory", onClick = onNavigateToMemory)
-            QuickActionButton(title = "Reminders", onClick = onNavigateToReminders)
-            QuickActionButton(title = "Emergency", onClick = onNavigateToEmergency)
-            QuickActionButton(title = "Settings", onClick = onNavigateToSettings)
-
-            SectionHeader(title = "Cards", subtitle = "Content containers")
-            InfoCard(
-                title = "Info card",
-                description = "A neutral container for short, informational messages."
-            )
-            ReminderCard(
-                title = "Morning medication",
-                timeText = "8:00 AM",
-                status = ReminderStatus.ACTIVE
-            )
-            MemoryCard(
-                title = "Garden walk",
-                summary = "A quiet walk through the garden on a sunny morning.",
-                dateText = "Today",
-                keywords = listOf("garden", "walk")
-            )
-            OrientationCard(
-                title = "Front",
-                description = "Position the camera facing the person.",
-                isActive = true
-            )
-
-            SectionHeader(title = "Feedback", subtitle = "Progress and empty states")
-            LoadingIndicator(label = "Processing")
-            EmptyState(
-                title = "Nothing here yet",
-                description = "New content will appear here when it is available."
-            )
-
-            SectionHeader(title = "Dialog", subtitle = "Confirm important actions")
-            SecondaryButton(text = "Show confirmation", onClick = { showConfirmation = true })
+    when (val state = uiState) {
+        HomeUiState.Loading -> AppScaffold(title = "Home") {
+            LoadingIndicator(label = "Loading")
         }
-    }
 
-    if (showConfirmation) {
-        ConfirmationDialog(
-            title = "Delete this memory?",
-            message = "This action cannot be undone.",
-            confirmText = "Delete",
-            dismissText = "Keep",
-            onConfirm = { showConfirmation = false },
-            onDismiss = { showConfirmation = false }
+        is HomeUiState.Dashboard -> DashboardScreen(
+            state = state,
+            onNavigateToCamera = onNavigateToCamera,
+            onNavigateToConversation = onNavigateToConversation,
+            onNavigateToMemory = onNavigateToMemory,
+            onNavigateToEmergency = onNavigateToEmergency
         )
     }
+}
+
+@Composable
+private fun DashboardScreen(
+    state: HomeUiState.Dashboard,
+    onNavigateToCamera: () -> Unit,
+    onNavigateToConversation: () -> Unit,
+    onNavigateToMemory: () -> Unit,
+    onNavigateToEmergency: () -> Unit
+) {
+    AppScaffold(title = "Home") {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = Spacing.MD),
+                verticalArrangement = Arrangement.spacedBy(Spacing.LG)
+            ) {
+                Greeting(text = state.greeting)
+
+                OrientationCard(
+                    dayText = state.currentDay,
+                    dateText = state.currentDate,
+                    timeText = state.currentTime
+                )
+
+                SectionHeader(title = "Positive memory", subtitle = "A memory to hold on to")
+                PositiveMemoryCard(text = state.positiveMemory)
+
+                SectionHeader(title = "Next reminder")
+                ReminderCard(
+                    title = state.nextReminder.title,
+                    timeText = state.nextReminder.timeText,
+                    status = state.nextReminder.status
+                )
+
+                SectionHeader(title = "Quick actions", subtitle = "What would you like to do?")
+                QuickActionButton(
+                    title = "Who Is This?",
+                    subtitle = "Recognize the person in front of you",
+                    onClick = onNavigateToCamera
+                )
+                QuickActionButton(
+                    title = "Start Conversation",
+                    subtitle = "Chat and remember a moment",
+                    onClick = onNavigateToConversation
+                )
+                QuickActionButton(
+                    title = "Search Memory",
+                    subtitle = "Find a past moment",
+                    onClick = onNavigateToMemory
+                )
+                QuickActionButton(
+                    title = "Emergency",
+                    subtitle = "Get help right away",
+                    onClick = onNavigateToEmergency
+                )
+
+                SectionHeader(title = "Today's memories")
+                if (state.todaysMemories.isEmpty()) {
+                    EmptyState(
+                        title = "No memories yet",
+                        description = "Today's moments will appear here."
+                    )
+                } else {
+                    state.todaysMemories.forEach { memory ->
+                        MemoryCard(
+                            title = memory.title,
+                            summary = memory.summary,
+                            dateText = memory.dateText,
+                            keywords = memory.keywords
+                        )
+                    }
+                }
+            }
+
+            EmergencyButton(
+                text = "Emergency",
+                onClick = onNavigateToEmergency,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.MD, vertical = Spacing.MD)
+            )
+        }
+    }
+}
+
+@Composable
+private fun Greeting(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.greetingText(),
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.padding(top = Spacing.SM)
+    )
 }

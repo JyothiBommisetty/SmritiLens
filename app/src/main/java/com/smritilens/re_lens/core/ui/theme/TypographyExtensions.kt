@@ -21,6 +21,10 @@ fun Typography.sectionHeaderTitle(): TextStyle = titleLarge.copy(
     fontWeight = FontWeight.SemiBold
 )
 
+fun Typography.greetingText(): TextStyle = headlineMedium.copy(
+    fontWeight = FontWeight.SemiBold
+)
+
 fun Typography.cardTitle(): TextStyle = titleMedium.copy(
     fontWeight = FontWeight.SemiBold
 )

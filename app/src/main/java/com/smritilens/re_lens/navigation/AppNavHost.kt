@@ -1,0 +1,71 @@
+package com.smritilens.re_lens.navigation
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import com.smritilens.re_lens.feature.camera.cameraDestination
+import com.smritilens.re_lens.feature.conversation.conversationDestination
+import com.smritilens.re_lens.feature.emergency.emergencyDestination
+import com.smritilens.re_lens.feature.home.homeDestination
+import com.smritilens.re_lens.feature.memory.memoryDestination
+import com.smritilens.re_lens.feature.onboarding.onboardingDestination
+import com.smritilens.re_lens.feature.people.peopleDestination
+import com.smritilens.re_lens.feature.reminders.remindersDestination
+import com.smritilens.re_lens.feature.settings.settingsDestination
+import com.smritilens.re_lens.feature.splash.splashDestination
+
+@Composable
+fun AppNavHost(
+    navController: NavHostController,
+    modifier: Modifier = Modifier
+) {
+    NavHost(
+        navController = navController,
+        startDestination = SplashRoute,
+        modifier = modifier
+    ) {
+        splashDestination(
+            onNavigateToHome = {
+                navController.navigate(HomeRoute) {
+                    popUpTo<SplashRoute> { inclusive = true }
+                    launchSingleTop = true
+                }
+            }
+        )
+        onboardingDestination(
+            onBack = { navController.popBackStack() }
+        )
+        homeDestination(
+            onNavigateToOnboarding = { navController.navigate(OnboardingRoute) },
+            onNavigateToPeople = { navController.navigate(PeopleRoute) },
+            onNavigateToCamera = { navController.navigate(CameraRoute) },
+            onNavigateToConversation = { navController.navigate(ConversationRoute) },
+            onNavigateToMemory = { navController.navigate(MemoryRoute) },
+            onNavigateToReminders = { navController.navigate(RemindersRoute) },
+            onNavigateToEmergency = { navController.navigate(EmergencyRoute) },
+            onNavigateToSettings = { navController.navigate(SettingsRoute) }
+        )
+        peopleDestination(
+            onBack = { navController.popBackStack() }
+        )
+        cameraDestination(
+            onBack = { navController.popBackStack() }
+        )
+        conversationDestination(
+            onBack = { navController.popBackStack() }
+        )
+        memoryDestination(
+            onBack = { navController.popBackStack() }
+        )
+        remindersDestination(
+            onBack = { navController.popBackStack() }
+        )
+        emergencyDestination(
+            onBack = { navController.popBackStack() }
+        )
+        settingsDestination(
+            onBack = { navController.popBackStack() }
+        )
+    }
+}

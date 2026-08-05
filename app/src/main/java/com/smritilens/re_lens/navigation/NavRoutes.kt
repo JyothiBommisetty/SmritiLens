@@ -1,0 +1,33 @@
+package com.smritilens.re_lens.navigation
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data object SplashRoute
+
+@Serializable
+data object OnboardingRoute
+
+@Serializable
+data object HomeRoute
+
+@Serializable
+data object PeopleRoute
+
+@Serializable
+data object CameraRoute
+
+@Serializable
+data object ConversationRoute
+
+@Serializable
+data object MemoryRoute
+
+@Serializable
+data object RemindersRoute
+
+@Serializable
+data object EmergencyRoute
+
+@Serializable
+data object SettingsRoute

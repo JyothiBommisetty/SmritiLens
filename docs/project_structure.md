@@ -1,9 +1,10 @@
 # RElens — Project Structure
 
 > AI-Powered Wearable Memory Assistance System
-> Milestone 0 — Task 0.1: Project Foundation
+> Milestone 0 — Tasks 0.1 (Foundation), 0.2 (Local Persistence) & 0.3 (AI Abstraction)
+> Milestone 1 — Task 1.0 (Design System)
 
-This document describes the Clean Architecture skeleton established for the
+This document describes the Clean Architecture foundation established for the
 RElens (SmritiLens) Android application.
 
 ## Tech Stack
@@ -16,41 +17,63 @@ RElens (SmritiLens) Android application.
 | Navigation           | Navigation Compose 2.8.5 (type-safe `@Serializable` routes)  |
 | DI                   | Hilt 2.59.2 + KSP 2.3.6                                      |
 | Serialization        | kotlinx-serialization 1.9.0 (plugin 2.2.10) — approved add   |
+| Persistence          | Room 2.8.4 (runtime, ktx, KSP compiler) — approved add       |
 | minSdk / targetSdk   | 26 / 36                                                      |
 | compileSdk           | 37                                                           |
 
 > **Note:** `compileSdk` was raised from 36.1 to 37 (approved) because pinned
 > dependencies (`core-ktx:1.19.0`, `lifecycle:2.11.0`) require it.
-> `kotlinx-serialization` was added (approved) solely to enable the Navigation
-> Compose type-safe route API.
+> `kotlinx-serialization` was added (approved) for the Navigation Compose
+> type-safe route API and is reused by the Room `StringListConverter`.
+> Room 2.8.4 was added (approved) for Milestone 0.2 — the version proven
+> compatible with this project's KSP2 / AGP 9.2.1 toolchain.
 
 ## Layered Architecture
 
 The codebase follows a unidirectional, clean architecture split into layers.
-At Milestone 0 only the **skeleton** exists: every layer package is in place,
-but `data/`, `domain/`, `core/model`, and `core/util` are empty reserved
-packages (kept on disk via `.gitkeep`) to be filled by later milestones.
+By Milestone 1 the persistence layer (Task 0.2), the AI abstraction layer
+(Task 0.3), and the reusable design system (Task 1.0) are in place:
+`data/local` (Room), `data/repository` (DAO-delegating implementations),
+`domain/repository` (contracts), `di` (Hilt module), `core/model` (shared
+enums), `core/ai` (contracts, models, exceptions, placeholders for every AI
+capability), and `core/ui` (design tokens + component library). `domain/usecase`
+and `core/util` remain empty reserved packages (kept via `.gitkeep`) for later
+milestones.
 
 ```
 com.smritilens.re_lens
 ├── core/                     # Cross-cutting concerns, no business logic
-│   ├── common/               # Constants (shared app-wide values)
-│   ├── model/                # RESERVED — immutable domain models (M1+)
-│   ├── util/                 # RESERVED — extension helpers (M1+)
+│   ├── ai/                   # AI abstraction layer (Task 0.3)
+│   │   ├── contracts/        # Engine interfaces (face, speech, ...)
+│   │   ├── models/           # Immutable AI I/O data classes
+│   │   ├── exceptions/       # Sealed AIError hierarchy
+│   │   └── placeholder/      # Throwing placeholder engines (no impl)
+│   ├── common/               # Constants, OperationResult<T>
+│   ├── model/                # Shared enums (status, source, angles, ...)
+│   ├── util/                 # RESERVED — extension helpers (M2+)
 │   └── ui/
-│       ├── components/       # AppTopBar, AppScaffold (reusable UI)
-│       └── theme/            # Color, Theme, Type (Material 3 theming)
+│       ├── components/       # Design system components (Task 1.0)
+│       │                     #   AppTopBar, AppScaffold, PrimaryButton,
+│       │                     #   SecondaryButton, DangerButton, QuickActionButton,
+│       │                     #   InfoCard, ReminderCard, MemoryCard, OrientationCard,
+│       │                     #   SectionHeader, EmptyState, LoadingIndicator,
+│       │                     #   LargeClock, ConfirmationDialog
+│       └── theme/            # Color, Theme, Type + design tokens (Task 1.0)
+│                             #   Spacing, Dimensions, Elevations, CornerRadius,
+│                             #   AnimationDurations, Accessibility, TypographyExtensions
 │
-├── data/                     # RESERVED — Room/persistence + repo impls (M2+)
+├── data/                     # Data layer
+│   ├── local/                # Room: database, entities, DAOs, converters
+│   └── repository/           # Repository implementations (delegate to DAO)
 │
 ├── domain/
-│   ├── repository/           # RESERVED — repository contracts (M2+)
+│   ├── repository/           # Repository contracts (one per entity)
 │   └── usecase/              # RESERVED — use cases (M2+)
 │
 ├── feature/                  # One package per app feature
 │   ├── splash/               # 2 s delay, then auto-navigates to Home
 │   ├── onboarding/           # Placeholder screen
-│   ├── home/                 # Hub with buttons to every other feature
+│   ├── home/                 # Design-system showcase + navigation hub
 │   ├── people/               # Placeholder screen
 │   ├── camera/               # Placeholder screen
 │   ├── conversation/         # Placeholder screen
@@ -60,18 +83,47 @@ com.smritilens.re_lens
 │   └── settings/             # Placeholder screen
 │
 ├── navigation/               # App-level NavHost + @Serializable routes
-├── di/                       # RESERVED — Hilt modules (M2+)
+├── di/                       # Hilt modules (DatabaseModule)
 ├── MainActivity.kt           # @AndroidEntryPoint; hosts MemoryAssistantApp()
 ├── MemoryAssistantApp.kt     # Root composable: theme + nav graph
 └── MemoryAssistantApplication.kt  # @HiltAndroidApp entry point
 ```
 
+See `docs/database.md` for the full persistence layer reference (schema,
+entities, keys, relationships, converters, enums, DAOs).
+See `docs/ai_architecture.md` for the full AI abstraction layer reference
+(contracts, models, errors, placeholder engines, implementation plan).
+
+### AI Abstraction Layer (`core/ai`)
+
+Defines *what* the app needs from AI without committing to *how* it is
+implemented. Interfaces only — no FaceNet, Vosk, Gemma, ML Kit, CameraX, or
+Firebase code is present in this milestone (see `docs/ai_architecture.md`).
+
+- `contracts/` — 7 engine interfaces: `FaceRecognitionEngine`,
+  `SpeechRecognitionEngine`, `SummarizationEngine`, `KeywordExtractionEngine`,
+  `MemorySearchEngine`, `ReminderEngine`, `SyncEngine`. All methods are
+  `suspend` and return `OperationResult<T>`.
+- `models/` — 10 immutable data classes used as engine I/O.
+- `exceptions/` — sealed `AIError` base plus `RecognitionError`,
+  `SpeechRecognitionError`, `SummarizationError`, `SearchError`, `SyncError`.
+- `placeholder/` — 5 engines that compile but always
+  `throw UnsupportedOperationException("Not implemented yet.")`; they exist so
+  features can wire the interfaces today and swap real engines later.
+- `core/common/OperationResult` — project-wide sealed interface with `Success`,
+  `Error`, `Loading`; the standard return type across the app.
+
 ### Dependency Rule
 
 - `feature` → `navigation` → `core/ui` (+ `core/common`)
 - `navigation` depends on `feature` modules to register destinations
+- `data` depends on `core` and implements `domain/repository`
+- `domain` depends on `core` (currently exposes `data/local` entity types so
+  repository implementations can delegate directly to their DAOs)
+- `core/ai` depends on `core/common` (`OperationResult`) and `core/model`
+  (enums); it does **not** depend on `data`, `domain`, or any Android framework
 - `core` has no dependencies on any other layer
-- `data`, `domain`, `di` are reserved and currently empty
+- `domain/usecase` and `core/util` are reserved and currently empty
 
 ## Feature Module Shape
 
@@ -128,12 +180,25 @@ back stack.
 
 ## Shared UI (`core/ui`)
 
+Design system (Task 1.0) — see `docs/design_system.md` for the full reference
+(component library, spacing, type scale, color usage, accessibility rules).
+
 - `components/AppTopBar` — Material 3 centered top app bar with an optional
   back action.
 - `components/AppScaffold` — standard scaffold (top bar + content box) used by
   every screen so all placeholders share identical chrome and insets handling.
+- `components/` (Task 1.0) — 13 stateless components: `PrimaryButton`,
+  `SecondaryButton`, `DangerButton`, `QuickActionButton`, `InfoCard`,
+  `ReminderCard`, `MemoryCard`, `SectionHeader`, `EmptyState`,
+  `LoadingIndicator`, `LargeClock`, `OrientationCard`, `ConfirmationDialog`.
+  All are Material 3 based, theme/dynamic-color aware, and enforce a ≥ 48dp
+  touch target.
 - `theme/` — `RElensTheme` (dynamic color on Android 12+, light/dark schemes),
-  `Color`, `Typography`.
+  `Color`, `Typography`, plus design tokens: `Spacing`, `Dimensions`,
+  `Elevations`, `CornerRadius`, `AnimationDurations`, `Accessibility`, and
+  `TypographyExtensions`.
+- `feature/home` (Task 1.0) — the Home screen now doubles as the component
+  showcase (sample preview data only) and remains the navigation hub.
 
 ## Dependency Injection
 
@@ -141,7 +206,10 @@ back stack.
 - `MainActivity` — `@AndroidEntryPoint`
 - Manifest: `<application android:name=".MemoryAssistantApplication" .../>`
 - Every feature ships a `@HiltViewModel` (`hiltViewModel()` ready); `SplashViewModel`
-  is wired today. No Hilt modules are needed yet (`di/` reserved).
+  is wired today.
+- `di/DatabaseModule` — Hilt `SingletonComponent` module providing the singleton
+  `MemoryAssistantDatabase`, all seven DAOs, and `@Binds` bindings from each
+  `data/repository/*Impl` to its `domain/repository` interface.
 
 ## Build Verification
 
@@ -166,27 +234,47 @@ version catalog is off-limits.
 
 ## Rules Observed
 
-- Only `app/build.gradle.kts`, Kotlin sources, `AndroidManifest.xml`, and
-  `docs/` were changed.
+- Only `app/build.gradle.kts`, Kotlin sources, `AndroidManifest.xml`, XML
+  resources, and `docs/` were changed.
 - `gradle-wrapper.properties`, `settings.gradle.kts`, root `build.gradle.kts`,
   `libs.versions.toml`, `gradle.properties`, and Kotlin/AGP/Compose/SDK
   versions were left untouched.
-- New dependency additions (kotlinx-serialization plugin + runtime, approved)
-  were the only dependency changes; Room was removed from the dependency list.
-- No TODOs, no fake implementations, no commented-out code.
-- Reserved packages (`data/`, `domain/repository`, `domain/usecase`,
-  `core/model`, `core/util`, `di/`) are kept as empty directories via
-  `.gitkeep` for the upcoming milestones.
+- New dependency additions: kotlinx-serialization (plugin + runtime, Task 0.1)
+  and Room 2.8.4 (runtime, ktx, KSP compiler, Task 0.2) — both approved. Only
+  `app/build.gradle.kts` was touched.
+- Task 0.3 added **no** dependencies: `core/ai` uses only the Kotlin standard
+  library plus existing `core/common` / `core/model` types.
+- Task 1.0 added **no** dependencies and no icons: the design system is built
+  entirely on the existing Material 3 primitives and typography.
+- No TODOs, no fake implementations, no commented-out code. Placeholder AI
+  engines throw `UnsupportedOperationException("Not implemented yet.")`.
+- `domain/usecase` and `core/util` remain reserved empty packages via
+  `.gitkeep` for upcoming milestones.
 
 ## Milestone Status
 
-- **Milestone 0 (current):** Foundation. Clean Architecture skeleton, Hilt DI,
-  type-safe navigation, Material 3 theme, 10 placeholder feature modules.
-  All screens display their name only.
-- **Milestone 1 (future):** `core/model` + `core/util` fill-in; onboarding flow;
-  Settings persistence (DataStore).
-- **Milestone 2 (future):** `data/` + `domain/` + `di/` fill-in; Room persistence,
-  repository contracts and implementations, use cases.
+- **Milestone 0 — Task 0.1 (done):** Foundation. Clean Architecture skeleton,
+  Hilt DI, type-safe navigation, Material 3 theme, 10 placeholder feature
+  modules. All screens display their name only.
+- **Milestone 0 — Task 0.2 (done):** Local persistence layer. Room database
+  `MemoryAssistantDatabase` (v1, schema export), 7 entities (including the
+  normalized `FaceEmbeddingEntity` table), converters, enums, 7 DAOs, repository
+  interfaces + implementations, Hilt `DatabaseModule`. See `docs/database.md`.
+- **Milestone 0 — Task 0.3 (done):** AI abstraction layer. 7 engine contracts,
+  10 AI models, sealed `AIError` hierarchy, `OperationResult<T>`, and 5
+  throwing placeholder engines in `core/ai`. No AI implementations, no new
+  dependencies. See `docs/ai_architecture.md`.
+- **Milestone 1 — Task 1.0 (done):** Design system. Design tokens in
+  `core/ui/theme` (spacing, dimensions, elevations, corner radius, animation,
+  accessibility, typography extensions), a full accessible Material 3 type
+  scale, and 13 reusable stateless components in `core/ui/components`. Home
+  screen is now the component showcase and still navigates to every feature.
+  See `docs/design_system.md`.
+- **Milestone 1 (future):** `core/util` fill-in; onboarding flow; Settings
+  persistence (DataStore); wire repositories into feature ViewModels/use cases.
+- **Milestone 2 (future):** `domain/usecase` fill-in; real engine
+  implementations (FaceNet / Vosk / Gemma) swapped in behind the `core/ai`
+  contracts; recognition workflows.
 - **Milestone 3+ (future):** CameraX capture, ML Kit / FaceNet recognition,
   Vosk conversation, Gemma local AI, Reminders via WorkManager/AlarmManager,
   emergency features, wearable pairing.

@@ -47,7 +47,16 @@ fun AppNavHost(
             onNavigateToSettings = { navController.navigate(SettingsRoute) }
         )
         peopleDestination(
-            onBack = { navController.popBackStack() }
+            onBack = { navController.popBackStack() },
+            onPersonClick = { personId ->
+                navController.navigate(PersonDetailRoute(personId = personId))
+            },
+            onAddPerson = { navController.navigate(RegisterPersonRoute) },
+            onEditPerson = { personId ->
+                navController.navigate(EditPersonRoute(personId = personId))
+            },
+            onDeletePerson = { navController.popBackStack() },
+            onFormCompleted = { navController.popBackStack() }
         )
         cameraDestination(
             onBack = { navController.popBackStack() }

@@ -2,10 +2,43 @@ package com.smritilens.re_lens.feature.people
 
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
+import com.smritilens.re_lens.navigation.EditPersonRoute
 import com.smritilens.re_lens.navigation.PeopleRoute
+import com.smritilens.re_lens.navigation.PersonDetailRoute
+import com.smritilens.re_lens.navigation.RegisterPersonRoute
 
-fun NavGraphBuilder.peopleDestination(onBack: () -> Unit) {
+fun NavGraphBuilder.peopleDestination(
+    onBack: () -> Unit,
+    onPersonClick: (String) -> Unit,
+    onAddPerson: () -> Unit,
+    onEditPerson: (String) -> Unit,
+    onDeletePerson: () -> Unit,
+    onFormCompleted: () -> Unit
+) {
     composable<PeopleRoute> {
-        PeopleScreen(onBack = onBack)
+        PeopleScreen(
+            onBack = onBack,
+            onPersonClick = onPersonClick,
+            onAddPerson = onAddPerson
+        )
+    }
+    composable<PersonDetailRoute> {
+        PersonDetailScreen(
+            onBack = onBack,
+            onEdit = onEditPerson,
+            onDelete = onDeletePerson
+        )
+    }
+    composable<RegisterPersonRoute> {
+        RegisterPersonScreen(
+            onBack = onBack,
+            onSave = onFormCompleted
+        )
+    }
+    composable<EditPersonRoute> {
+        EditPersonScreen(
+            onBack = onBack,
+            onSave = onFormCompleted
+        )
     }
 }

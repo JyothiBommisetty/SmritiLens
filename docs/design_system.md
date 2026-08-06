@@ -44,6 +44,7 @@ Design principles:
 | `Dimensions.QuickActionMinHeight` | 64.dp | Quick action targets     |
 | `Dimensions.LoadingIndicatorSize` | 48.dp | Progress indicator       |
 | `Dimensions.EmergencyButtonHeight` | 64.dp | Emergency button height |
+| `Dimensions.ProfileAvatarSize`    | 72.dp | Person profile placeholder |
 | `Dimensions.CardContentPadding`   | 16.dp | Standard card inset      |
 | `Dimensions.MaxContentWidth`      | 560.dp | Content width cap        |
 | `Dimensions.DialogMaxWidth`       | 400.dp | Dialog width cap         |

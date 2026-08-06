@@ -32,8 +32,8 @@ RElens (SmritiLens) Android application.
 
 The codebase follows a unidirectional, clean architecture split into layers.
 By Milestone 1 the persistence layer (Task 0.2), the AI abstraction layer
-(Task 0.3), the reusable design system (Task 1.0), and the patient dashboard
-(Task 1.1) are in place:
+(Task 0.3), the reusable design system (Task 1.0), the patient dashboard
+(Task 1.1), and the people management module (Task 1.2) are in place:
 `data/local` (Room), `data/repository` (DAO-delegating implementations),
 `domain/repository` (contracts), `di` (Hilt module), `core/model` (shared
 enums), `core/ai` (contracts, models, exceptions, placeholders for every AI
@@ -76,7 +76,8 @@ com.smritilens.re_lens
 │   ├── splash/               # 2 s delay, then auto-navigates to Home
 │   ├── onboarding/           # Placeholder screen
 │   ├── home/                 # Patient dashboard (Task 1.1, sample data only)
-│   ├── people/               # Placeholder screen
+│   ├── people/               # People management (Task 1.2, sample data only):
+│   │                         #   list, detail, register, edit
 │   ├── camera/               # Placeholder screen
 │   ├── conversation/         # Placeholder screen
 │   ├── memory/               # Placeholder screen
@@ -129,14 +130,15 @@ Firebase code is present in this milestone (see `docs/ai_architecture.md`).
 
 ## Feature Module Shape
 
-Every feature follows the same shape:
+Every feature follows the same shape (multi-screen features add one
+`<Name>Screen.kt` / `<Name>UiState.kt` / `<Name>ViewModel.kt` per screen):
 
 ```
 feature/<name>/
-├── <Name>Screen.kt       # @Composable placeholder ("<Name> Screen")
+├── <Name>Screen.kt       # @Composable screen ("<Name> Screen" for placeholders)
 ├── <Name>ViewModel.kt    # @HiltViewModel exposing StateFlow<UiState> only
-├── <Name>UiState.kt      # Sealed interface UI state holder
-└── <Name>Navigation.kt   # NavGraphBuilder extension registering the route
+├── <Name>UiState.kt      # UI state holder (sealed interface / data class)
+└── <Name>Navigation.kt   # NavGraphBuilder extension registering the route(s)
 ```
 
 | Feature      | Route           | Notes                                   |
@@ -144,7 +146,7 @@ feature/<name>/
 | splash       | `SplashRoute`   | 2 s delay → Home (ViewModel is wired)   |
 | onboarding   | `OnboardingRoute`| Placeholder, back to Home              |
 | home         | `HomeRoute`     | Patient dashboard: greeting, orientation, positive memory, next reminder, quick actions, today's memories, emergency (sample data) |
-| people       | `PeopleRoute`   | Placeholder, back to Home               |
+| people       | `PeopleRoute` / `PersonDetailRoute(personId)` / `RegisterPersonRoute` / `EditPersonRoute(personId)` | People management: list (cards, FAB), detail (edit/delete), register + edit forms (validation, sample data) |
 | camera       | `CameraRoute`   | Placeholder, back to Home               |
 | conversation | `ConversationRoute`| Placeholder, back to Home             |
 | memory       | `MemoryRoute`   | Placeholder, back to Home               |
@@ -152,23 +154,27 @@ feature/<name>/
 | emergency    | `EmergencyRoute`| Placeholder, back to Home               |
 | settings     | `SettingsRoute` | Placeholder, back to Home               |
 
-All routes are `@Serializable data object`s in `navigation/NavRoutes.kt`, giving
-compile-time-safe navigation via `composable<Route>` / `navigate(Route)` /
-`popUpTo<Route>`.
+All routes are `@Serializable data objects` (or `data classes` carrying
+arguments) in `navigation/NavRoutes.kt`, giving compile-time-safe navigation
+via `composable<Route>` / `navigate(Route)` / `popUpTo<Route>`.
 
-> Per Milestone 0 scope, screens render a placeholder ("Camera Screen", etc.)
-> with **no functionality** and no business logic. Only `SplashViewModel`
+> Per Milestone 0 scope, placeholder screens render their name only with
+> **no functionality** and no business logic. Only `SplashViewModel`
 > drives navigation (auto-advance). `HomeViewModel` gained real dashboard
-> state (clock loop + hardcoded samples) in Task 1.1 but still holds no
-> business logic. The remaining `@HiltViewModel`s are present as the required
-> per-feature skeleton and will be wired to their screens as each feature
-> gains real state in later milestones.
+> state (clock loop + hardcoded samples) in Task 1.1, and the people feature
+> gained real screen/state/navigation scaffolding in Task 1.2 — both still
+> hold no business logic. The remaining `@HiltViewModel`s are present as the
+> required per-feature skeleton and will be wired to their screens as each
+> feature gains real state in later milestones.
 
 ## Navigation
 
-- `navigation/NavRoutes.kt` — the ten `@Serializable` route objects.
+- `navigation/NavRoutes.kt` — the thirteen `@Serializable` route objects:
+  ten top-level `data object`s plus the people module's `PersonDetailRoute`,
+  `RegisterPersonRoute`, and `EditPersonRoute`.
 - `navigation/AppNavHost.kt` — root `NavHost`; start destination is `SplashRoute`.
-  Each feature registers a single destination via its `NavGraphBuilder` extension.
+  Each feature registers its destination(s) via a `NavGraphBuilder` extension;
+  the people extension registers four routes (list, detail, register, edit).
 
 ### Launch flow
 
@@ -182,6 +188,20 @@ tap, satisfying the "all placeholders reachable" verification criterion. Each
 feature screen provides a "Back" affordance (via `AppTopBar`) that pops the
 back stack.
 
+### People flow
+
+```
+People ──► PersonDetail(personId) ──► EditPerson(personId)
+   │              │
+   └──► RegisterPerson
+```
+
+- List → Detail carries `personId`; Detail → Edit carries `personId`. The
+  detail/edit ViewModels read the argument from their `SavedStateHandle`
+  (`personId`), falling back to the first sample person.
+- List FAB "Add Person" → `RegisterPerson`; Save on Register/Edit pops back;
+  Delete on Detail pops back after confirmation.
+
 ## Shared UI (`core/ui`)
 
 Design system (Task 1.0) — see `docs/design_system.md` for the full reference
@@ -190,7 +210,9 @@ Design system (Task 1.0) — see `docs/design_system.md` for the full reference
 - `components/AppTopBar` — Material 3 centered top app bar with an optional
   back action.
 - `components/AppScaffold` — standard scaffold (top bar + content box) used by
-  every screen so all placeholders share identical chrome and insets handling.
+  every screen so all screens share identical chrome and insets handling.
+  Optional `floatingActionButton` slot (Task 1.2) hosts the People list's
+  "Add Person" `ExtendedFloatingActionButton`.
 - `components/` (Task 1.0) — 15 stateless components: `PrimaryButton`,
   `SecondaryButton`, `DangerButton`, `QuickActionButton`, `EmergencyButton`,
   `InfoCard`, `ReminderCard`, `MemoryCard`, `OrientationCard`,
@@ -206,14 +228,20 @@ Design system (Task 1.0) — see `docs/design_system.md` for the full reference
   (time-based greeting, temporal orientation, positive memory, next reminder,
   quick actions, today's memories, emergency) rendered with sample data from
   `HomeViewModel`. It no longer doubles as a component showcase.
+- `feature/people` (Task 1.2) — the People Management module. Feature-scoped
+  composables (`PersonCard`, `CaregiverStatusBadge`, `PersonForm`,
+  `CaptureFacesSection`, profile placeholder, detail rows) compose the design
+  system; `Person` + `SAMPLE_PEOPLE` (hardcoded) back all four screens. No
+  repository, Room, AI, or camera code.
 
 ## Dependency Injection
 
 - `MemoryAssistantApplication` — `@HiltAndroidApp`
 - `MainActivity` — `@AndroidEntryPoint`
 - Manifest: `<application android:name=".MemoryAssistantApplication" .../>`
-- Every feature ships a `@HiltViewModel` (`hiltViewModel()` ready); `SplashViewModel`
-  is wired today.
+- Every feature ships a `@HiltViewModel` (`hiltViewModel()` ready). Wired
+  today: `SplashViewModel` (auto-advance), `HomeViewModel` (dashboard clock +
+  samples), and the four people ViewModels (list, detail, register, edit).
 - `di/DatabaseModule` — Hilt `SingletonComponent` module providing the singleton
   `MemoryAssistantDatabase`, all seven DAOs, and `@Binds` bindings from each
   `data/repository/*Impl` to its `domain/repository` interface.
@@ -256,6 +284,11 @@ version catalog is off-limits.
 - Task 1.1 added **no** dependencies and made no repository/Room/AI/navigation
   changes: the dashboard composes existing components with hardcoded sample
   state from `HomeViewModel`.
+- Task 1.2 added **no** dependencies and no repository/Room/AI/camera code:
+  the people module is UI + state + navigation only, backed by hardcoded
+  `SAMPLE_PEOPLE`. Only `AppScaffold` gained an optional `floatingActionButton`
+  slot; `NavRoutes.kt` / `AppNavHost.kt` were extended for the three new
+  people routes.
 - No TODOs, no fake implementations, no commented-out code. Placeholder AI
   engines throw `UnsupportedOperationException("Not implemented yet.")`.
 - `domain/usecase` and `core/util` remain reserved empty packages via
@@ -287,6 +320,16 @@ version catalog is off-limits.
   expanded (`Loading` + `Dashboard`) and `HomeViewModel` feeds it with a
   per-minute clock loop and hardcoded sample data — no repositories, Room,
   AI, business logic, or navigation changes.
+- **Milestone 1 — Task 1.2 (done):** People Management module. Four screens
+  (People List with `PersonCard`s + "Add Person" FAB, Person Detail with
+  profile placeholder / details / Edit / Delete / disabled Capture Faces,
+  Register + Edit person forms with validation and prefilled sample data) and
+  four `@HiltViewModel`s exposing `PeopleUiState`, `PersonDetailUiState`,
+  `RegisterPersonUiState`, `EditPersonUiState`. Navigation added for
+  `PersonDetailRoute(personId)`, `RegisterPersonRoute`, `EditPersonRoute`
+  (detail/edit read `personId` from `SavedStateHandle`). `AppScaffold`
+  gained an optional `floatingActionButton` slot. No repositories, Room, AI,
+  camera, or business logic — hardcoded `SAMPLE_PEOPLE` only.
 - **Milestone 1 (future):** `core/util` fill-in; onboarding flow; Settings
   persistence (DataStore); wire repositories into feature ViewModels/use cases.
 - **Milestone 2 (future):** `domain/usecase` fill-in; real engine

@@ -15,6 +15,15 @@ data object HomeRoute
 data object PeopleRoute
 
 @Serializable
+data class PersonDetailRoute(val personId: String)
+
+@Serializable
+data object RegisterPersonRoute
+
+@Serializable
+data class EditPersonRoute(val personId: String)
+
+@Serializable
 data object CameraRoute
 
 @Serializable

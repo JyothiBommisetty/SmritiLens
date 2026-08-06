@@ -14,11 +14,13 @@ fun AppScaffold(
     title: String,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    floatingActionButton: @Composable () -> Unit = {},
     content: @Composable BoxScope.() -> Unit
 ) {
     Scaffold(
         modifier = modifier,
-        topBar = { AppTopBar(title = title, onBack = onBack) }
+        topBar = { AppTopBar(title = title, onBack = onBack) },
+        floatingActionButton = { floatingActionButton() }
     ) { innerPadding ->
         Box(
             modifier = Modifier

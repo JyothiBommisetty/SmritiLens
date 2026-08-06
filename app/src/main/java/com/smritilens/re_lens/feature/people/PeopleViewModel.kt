@@ -10,6 +10,10 @@ import kotlinx.coroutines.flow.asStateFlow
 @HiltViewModel
 class PeopleViewModel @Inject constructor() : ViewModel() {
 
-    private val _uiState = MutableStateFlow<PeopleUiState>(PeopleUiState.Ready)
+    private val _uiState = MutableStateFlow<PeopleUiState>(PeopleUiState.Loading)
     val uiState: StateFlow<PeopleUiState> = _uiState.asStateFlow()
+
+    init {
+        _uiState.value = PeopleUiState.Content(SAMPLE_PEOPLE)
+    }
 }

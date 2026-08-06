@@ -1,12 +1,13 @@
 # RElens — Camera Architecture
 
 > AI-Powered Wearable Memory Assistance System
-> Milestone 2 — Task 2.1A (Camera Infrastructure) & Task 2.1B (Wizard Integration)
+> Milestone 2 — Task 2.1A (Camera Infrastructure) · Task 2.1B (Wizard
+> Integration) · Task 2.2 (On-Device Face Detection)
 
 This document describes the camera foundation: the CameraX preview pipeline,
 permission flow, and the controller abstraction that keeps CameraX out of the
-UI layer. It also outlines where ML Kit detection and the ImageAnalysis
-pipeline will plug in later.
+UI layer. Face detection built on top of this foundation is covered in
+`docs/face_detection.md`.
 
 ## Scope
 
@@ -26,23 +27,31 @@ Task 2.1B wires the face registration wizard to the camera screen:
 - A placeholder "Capture {angle}" button returns to the wizard step without
   saving anything.
 
-Not included (by design): image analysis, ML Kit, face detection, bitmap
-processing, image saving, and AI.
+Task 2.2 adds on-device face detection with ML Kit:
+
+- An `ImageAnalysis` use case (bound alongside `Preview`) feeds frames to
+  `FrameAnalyzer`.
+- `FrameAnalyzer` → `FaceDetectionEngine` → `MLKitFaceDetectionEngine` return
+  immutable `DetectedFace` models.
+- The preview screen draws green bounding boxes and shows face status plus
+  head-pose debug values.
+
+Not included (by design): FaceNet, identity recognition, Room/repositories,
+Firebase, image capture, image saving, video, and business logic.
 
 ## Dependencies
 
-Added to `gradle/libs.versions.toml` (version `1.6.1`, latest stable) and
-referenced from `app/build.gradle.kts`:
+Added to `gradle/libs.versions.toml` and referenced from `app/build.gradle.kts`:
 
-| Artifact                    | Role                                |
-| --------------------------- | ----------------------------------- |
-| `androidx.camera:camera-core`      | CameraX core abstractions    |
-| `androidx.camera:camera-camera2`   | Camera2 backend              |
-| `androidx.camera:camera-lifecycle` | `ProcessCameraProvider`, `bindToLifecycle` |
-| `androidx.camera:camera-view`      | `PreviewView`                |
+| Artifact                            | Role                                |
+| ----------------------------------- | ----------------------------------- |
+| `androidx.camera:camera-core` (1.6.1)      | CameraX core, `ImageAnalysis` |
+| `androidx.camera:camera-camera2` (1.6.1)   | Camera2 backend              |
+| `androidx.camera:camera-lifecycle` (1.6.1) | `ProcessCameraProvider`, `bindToLifecycle` |
+| `androidx.camera:camera-view` (1.6.1)      | `PreviewView`                |
+| `com.google.mlkit:face-detection` (16.1.7) | On-device face detection (bundled model, Task 2.2) |
 
-No existing dependency versions were changed. No ML Kit, image analysis, video,
-or extensions artifacts were added. The manifest declares the `CAMERA`
+No existing dependency versions were changed. The manifest declares the `CAMERA`
 permission plus `uses-feature android.hardware.camera.any` (required `false` so
 cameraless devices can still install the app).
 
@@ -50,14 +59,23 @@ cameraless devices can still install the app).
 
 ```
 CameraPreviewScreen (Compose)
-        │  uiState: StateFlow<CameraUiState>
+        │  uiState: StateFlow<CameraUiState> · overlayState: StateFlow<FaceOverlayState>
         ▼
 CameraViewModel  ──►  CameraController (interface)
-                           │
-                           ▼
-                  CameraControllerImpl (CameraX)
-                           │
-                 ProcessCameraProvider.bindToLifecycle(...)
+        │                │
+        │                ▼
+        │        CameraControllerImpl (CameraX)
+        │                │  bindToLifecycle(Preview, ImageAnalysis)
+        │                ▼
+        │      FrameAnalyzer (ImageAnalysis.Analyzer)
+        │                │
+        │                ▼
+        │      FaceDetectionEngine (interface)
+        │                │
+        │                ▼
+        │      MLKitFaceDetectionEngine (ML Kit)
+        │                │  immutable DetectedFace models
+        └──────────────► overlayState
 ```
 
 - **`CameraController`** — interface in `feature/camera`. The only boundary
@@ -66,14 +84,19 @@ CameraViewModel  ──►  CameraController (interface)
   `CameraSelector`.
 - **`CameraControllerImpl`** — `@Singleton`, injected via Hilt
   (`di/CameraModule`). Owns `ProcessCameraProvider` lookup, builds the
-  `Preview` use case, binds it to a `LifecycleOwner`, and renders into a
-  `PreviewView`.
+  `Preview` and (when an analyzer is supplied) `ImageAnalysis` use cases,
+  binds them to a `LifecycleOwner`, and renders into a `PreviewView`.
 - **`CameraViewModel`** — `@HiltViewModel`. Computes the current state from
-  permission + hardware availability and relays bind outcomes. It never calls
-  a CameraX API directly.
+  permission + hardware availability, relays bind outcomes, and owns the
+  face-detection analyzer scope/overlay state. It never calls a CameraX API
+  directly.
+- **`FrameAnalyzer` / `FaceDetectionEngine` / `MLKitFaceDetectionEngine`** —
+  the detection pipeline. `FrameAnalyzer` is the `ImageAnalysis.Analyzer`;
+  `MLKitFaceDetectionEngine` is the only class that imports `com.google.mlkit.*`.
+  See `docs/face_detection.md` for the full pipeline.
 
-This keeps CameraX contained in one class, making the future swap from
-preview-only to preview + analysis a localized change.
+This keeps CameraX contained in one class and ML Kit behind the detection
+engine, so the preview path and the future recognition path stay decoupled.
 
 ## States
 
@@ -125,52 +148,41 @@ screen never stacks stale use cases.
 1. **Permission check** — `isPermissionGranted()` via `ContextCompat`.
 2. **Availability check** — `isCameraAvailable()` via
    `PackageManager.FEATURE_CAMERA_ANY`.
-3. **Lifecycle-aware binding** — build `Preview`, `bindToLifecycle` with
-   `DEFAULT_BACK_CAMERA`, attach the surface provider.
+3. **Lifecycle-aware binding** — build `Preview` (and `ImageAnalysis` when an
+   analyzer is supplied), `bindToLifecycle` with `DEFAULT_BACK_CAMERA`, attach
+   the surface provider, and set the analyzer with `STRATEGY_KEEP_ONLY_LATEST`.
 4. **Lifecycle/release hygiene** — `unbind()` on exit; `unbindAll()` before
    each bind.
 5. **Failure surfacing** — binding exceptions become `CameraUnavailable`.
 
-The controller intentionally does **not** do any frame processing or capture.
+The controller intentionally does **not** do any frame processing, detection,
+or capture — those live behind the engine and the controller's analyzer hook.
 
-## Future: ML Kit integration
+## Face detection
 
-Face detection will layer on top of this foundation without changing the
-preview path:
+Task 2.2 adds a live face-detection pipeline on top of this foundation:
 
-- Add `com.google.mlkit:vision-face-detection` and
-  `androidx.camera:camera-mlkit-vision` (when ML Kit support is stable in the
-  project's CameraX version).
-- Attach an `ImageAnalysis` use case alongside `Preview` in the same
-  `bindToLifecycle` call.
-- Feed detected faces into the `core/ai` `FaceRecognitionEngine` contract
-  (Milestone 0.3) rather than hard-coding ML Kit in the feature layer.
+- `CameraControllerImpl.bindPreview` accepts an `ImageAnalysis.Analyzer` and
+  binds an `ImageAnalysis` use case (`STRATEGY_KEEP_ONLY_LATEST`) alongside the
+  preview.
+- `FrameAnalyzer` (the analyzer) forwards each `ImageProxy` to a
+  `FaceDetectionEngine` on a background scope, always closes the frame, and
+  never blocks the main thread.
+- `MLKitFaceDetectionEngine` (ML Kit, bundled model) returns immutable
+  `DetectedFace` models with a normalized `BoundingBox`, `FaceLandmarks`, and
+  `HeadPose`.
+- `CameraPreviewScreen` draws green rectangles and shows
+  `Face Detected` / `No Face Detected` plus Head Yaw / Pitch / Roll.
 
-The UI/ViewModel boundary is already prepared: capture/intent actions will live
-on `CameraViewModel`/`CameraController` while ML Kit stays behind the
-controller, consistent with the existing AI-abstraction rules.
+Full pipeline, threading, and performance details: `docs/face_detection.md`.
 
-## Future: ImageAnalysis pipeline
+## Future: FaceNet recognition
 
-When analysis is added, `CameraControllerImpl.bindPreview` will build a second
-use case:
+Face detection output will feed identity recognition in a later milestone:
 
-```kotlin
-val analysis = ImageAnalysis.Builder()
-    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-    .build()
-    .apply { setAnalyzer(executor, analyzer) }
-
-provider.bindToLifecycle(
-    lifecycleOwner,
-    CameraSelector.DEFAULT_BACK_CAMERA,
-    preview,
-    analysis
-)
-```
-
-- `STRATEGY_KEEP_ONLY_LATEST` avoids backpressure stalls and drops frames the
-  analyzer cannot keep up with.
-- The analyzer (face detector / embedding extractor) is injected into the
-  controller so CameraX wiring and AI remain decoupled.
-- `ImageProxy` frames are closed immediately after use to recycle buffers.
+- The `core/ai` `FaceRecognitionEngine` contract (Milestone 0.3) will accept
+  detection results (cropped face regions) and compute FaceNet embeddings.
+- Recognition (matching an embedding to a registered person) stays behind the
+  `core/ai` contracts — never hard-coded in the feature or camera layers.
+- The pipeline extends from `ML Kit → FaceNet → Recognition` without changing
+  the preview path or `CameraController`.

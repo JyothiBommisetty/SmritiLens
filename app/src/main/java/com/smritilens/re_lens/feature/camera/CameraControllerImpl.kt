@@ -4,7 +4,9 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
+import androidx.camera.core.UseCase
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
@@ -30,6 +32,7 @@ class CameraControllerImpl @Inject constructor(
     override fun bindPreview(
         lifecycleOwner: LifecycleOwner,
         previewView: PreviewView,
+        analyzer: ImageAnalysis.Analyzer?,
         onBound: () -> Unit,
         onError: (Throwable) -> Unit
     ) {
@@ -42,11 +45,22 @@ class CameraControllerImpl @Inject constructor(
                     val preview = Preview.Builder().build().apply {
                         setSurfaceProvider(previewView.surfaceProvider)
                     }
+                    val useCases: Array<UseCase> = if (analyzer != null) {
+                        val analysis = ImageAnalysis.Builder()
+                            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                            .build()
+                            .apply {
+                                setAnalyzer(ContextCompat.getMainExecutor(context), analyzer)
+                            }
+                        arrayOf(preview, analysis)
+                    } else {
+                        arrayOf(preview)
+                    }
                     provider.unbindAll()
                     provider.bindToLifecycle(
                         lifecycleOwner,
                         CameraSelector.DEFAULT_BACK_CAMERA,
-                        preview
+                        *useCases
                     )
                     onBound()
                 } catch (e: Exception) {

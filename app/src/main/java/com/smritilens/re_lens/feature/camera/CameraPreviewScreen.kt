@@ -1,9 +1,10 @@
 package com.smritilens.re_lens.feature.camera
 
 import android.Manifest
-import androidx.camera.view.PreviewView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,11 +24,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.smritilens.re_lens.core.ui.components.AppScaffold
 import com.smritilens.re_lens.core.ui.components.LoadingIndicator
 import com.smritilens.re_lens.core.ui.components.PrimaryButton
@@ -43,6 +49,7 @@ fun CameraPreviewScreen(
 ) {
     val viewModel: CameraViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsState()
+    val overlayState by viewModel.overlayState.collectAsState()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -67,6 +74,7 @@ fun CameraPreviewScreen(
             CameraUiState.LoadingCamera -> LoadingContent()
             CameraUiState.CameraPreview -> PreviewContent(
                 previewView = previewView,
+                overlayState = overlayState,
                 angleName = angleName,
                 onCapture = onCaptured
             )
@@ -115,6 +123,7 @@ private fun LoadingContent() {
 @Composable
 private fun PreviewContent(
     previewView: PreviewView,
+    overlayState: FaceOverlayState,
     angleName: String?,
     onCapture: () -> Unit
 ) {
@@ -122,6 +131,16 @@ private fun PreviewContent(
         AndroidView(
             factory = { previewView },
             modifier = Modifier.fillMaxSize()
+        )
+        FaceOverlay(
+            state = overlayState,
+            modifier = Modifier.fillMaxSize()
+        )
+        FaceStatusPanel(
+            state = overlayState,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(Spacing.MD)
         )
         Column(
             modifier = Modifier
@@ -154,6 +173,66 @@ private fun PreviewContent(
         }
     }
 }
+
+@Composable
+private fun FaceOverlay(
+    state: FaceOverlayState,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val width = size.width
+        val height = size.height
+        state.detectedFaces.forEach { face ->
+            val box = face.boundingBox
+            drawRect(
+                color = FaceBoxGreen,
+                topLeft = Offset(box.left * width, box.top * height),
+                size = Size(box.width * width, box.height * height),
+                style = Stroke(width = FaceBoxStrokeWidth.toPx())
+            )
+        }
+    }
+}
+
+@Composable
+private fun FaceStatusPanel(
+    state: FaceOverlayState,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    val face = state.detectedFaces.firstOrNull()
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(CornerRadius.Large),
+        color = colors.surfaceContainerHigh.copy(alpha = SurfaceAlpha),
+        contentColor = colors.onSurface
+    ) {
+        Column(
+            modifier = Modifier.padding(Spacing.MD),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = if (face != null) "Face Detected" else "No Face Detected",
+                style = MaterialTheme.typography.titleSmall,
+                color = if (face != null) FaceBoxGreen else colors.onSurfaceVariant
+            )
+            if (face != null) {
+                val pose = face.headPose
+                Text(
+                    text = "Head Yaw: ${pose.yawDegrees}°  " +
+                        "Head Pitch: ${pose.pitchDegrees}°  " +
+                        "Head Roll: ${pose.rollDegrees}°",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+private val FaceBoxGreen = Color(0xFF4CAF50)
+private val FaceBoxStrokeWidth = 3.dp
+private const val SurfaceAlpha = 0.9f
 
 @Composable
 private fun CameraUnavailableContent(onBack: () -> Unit) {

@@ -1,5 +1,6 @@
 package com.smritilens.re_lens.feature.camera
 
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.view.PreviewView
 import androidx.lifecycle.LifecycleOwner
 
@@ -20,15 +21,18 @@ interface CameraController {
 
     /**
      * Binds a preview use case to the given [LifecycleOwner] and renders it
-     * into [PreviewView]. Idempotent-safe for recompositions; call [unbind]
-     * when the camera is no longer needed.
+     * into [PreviewView]. When [analyzer] is provided, an `ImageAnalysis` use
+     * case is bound alongside the preview so frames flow to the analyzer
+     * (e.g. [FrameAnalyzer]). Idempotent-safe for recompositions; call
+     * [unbind] when the camera is no longer needed.
      *
-     * @param onBound invoked on the main thread once the preview is bound.
+     * @param onBound invoked on the main thread once the use cases are bound.
      * @param onError invoked on the main thread if binding fails.
      */
     fun bindPreview(
         lifecycleOwner: LifecycleOwner,
         previewView: PreviewView,
+        analyzer: ImageAnalysis.Analyzer?,
         onBound: () -> Unit,
         onError: (Throwable) -> Unit
     )

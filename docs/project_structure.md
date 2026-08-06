@@ -80,8 +80,8 @@ com.smritilens.re_lens
 │   │                         #   list, detail, register, edit
 │   ├── faceRegistration/     # Face registration wizard (Task 1.3, placeholder flow):
 │   │                         #   capture steps + preview
-│   ├── camera/               # Camera preview (Task 2.1A): permission, lifecycle
-│   │                         #   binding, PreviewView; CameraController boundary
+│   ├── camera/               # Camera preview (Task 2.1A) + ML Kit face
+│   │                         #   detection (Task 2.2); CameraController boundary
 │   ├── conversation/         # Placeholder screen
 │   ├── memory/               # Placeholder screen
 │   ├── reminders/            # Placeholder screen
@@ -101,6 +101,8 @@ See `docs/ai_architecture.md` for the full AI abstraction layer reference
 (contracts, models, errors, placeholder engines, implementation plan).
 See `docs/camera_architecture.md` for the camera foundation reference
 (CameraX preview, permission flow, controller abstraction, ML Kit plans).
+See `docs/face_detection.md` for the on-device face detection pipeline
+(Camera → FrameAnalyzer → ML Kit → Overlay).
 
 ### AI Abstraction Layer (`core/ai`)
 
@@ -153,7 +155,7 @@ feature/<name>/
 | home         | `HomeRoute`     | Patient dashboard: greeting, orientation, positive memory, next reminder, quick actions, today's memories, emergency (sample data) |
 | people       | `PeopleRoute` / `PersonDetailRoute(personId)` / `RegisterPersonRoute` / `EditPersonRoute(personId)` | People management: list (cards, FAB), detail (edit/delete/capture faces), register + edit forms (validation, sample data) |
 | faceRegistration | `FaceRegistrationWizardRoute(personId, personName)` | Face registration wizard (Task 1.3): 5 capture steps (Front/Left/Right/Up/Down) then preview; placeholder illustrations, returns to Person Detail |
-| camera       | `CameraRoute(angle: String?)` | Camera preview (Task 2.1A): runtime permission, lifecycle binding, `PreviewView`, permission/loading/unavailable states. Task 2.1B: launched from wizard with the capture angle; placeholder Capture returns to the wizard |
+| camera       | `CameraRoute(angle: String?)` | Camera preview (Task 2.1A): runtime permission, lifecycle binding, `PreviewView`, permission/loading/unavailable states. Task 2.1B: launched from wizard with the capture angle; placeholder Capture returns to the wizard. Task 2.2: live ML Kit face detection with green bounding-box overlay + face status + head-pose debug |
 | conversation | `ConversationRoute`| Placeholder, back to Home             |
 | memory       | `MemoryRoute`   | Placeholder, back to Home               |
 | reminders    | `RemindersRoute`| Placeholder, back to Home               |
@@ -171,7 +173,8 @@ via `composable<Route>` / `navigate(Route)` / `popUpTo<Route>`.
 > gained real screen/state/navigation scaffolding in Task 1.2, the face
 > registration wizard (state machine + preview) landed in Task 1.3, and the
 > camera feature gained a live CameraX preview (permission + lifecycle) in
-> Task 2.1A — none hold business logic. The remaining `@HiltViewModel`s are
+> Task 2.1A and ML Kit face detection in Task 2.2 — none hold business logic.
+> The remaining `@HiltViewModel`s are
 > present as the required per-feature skeleton and will be wired to their
 > screens as each feature gains real state in later milestones.
 
@@ -285,12 +288,18 @@ Design system (Task 1.0) — see `docs/design_system.md` for the full reference
   status, Retake/Finish/Cancel). Driven by `FaceRegistrationViewModel`
   (hardcoded step state machine) — no CameraX, ML Kit, AI, Room, or
   repositories.
-- `feature/camera` (Task 2.1A) — live CameraX preview. `CameraPreviewScreen`
-  renders `PreviewView` across four states (`PermissionRequired`,
-  `LoadingCamera`, `CameraPreview`, `CameraUnavailable`); a runtime permission
-  launcher drives the grant flow. `CameraViewModel` exposes the state and
-  relays bind outcomes through the `CameraController` interface — all CameraX
-  lives behind `CameraControllerImpl` (see `docs/camera_architecture.md`).
+- `feature/camera` (Task 2.1A + 2.2) — live CameraX preview with on-device
+  face detection. `CameraPreviewScreen` renders `PreviewView` across four
+  states (`PermissionRequired`, `LoadingCamera`, `CameraPreview`,
+  `CameraUnavailable`); a runtime permission launcher drives the grant flow.
+  An `ImageAnalysis` use case feeds `FrameAnalyzer`, which forwards each frame
+  to a `FaceDetectionEngine` (`MLKitFaceDetectionEngine`) on a background
+  scope; results flow into `FaceOverlayState` and are drawn as green
+  rectangles plus a face-status/head-pose panel. `CameraViewModel` exposes the
+  states and relays bind outcomes through the `CameraController` interface —
+  all CameraX lives behind `CameraControllerImpl` and all ML Kit behind the
+  detection engine (see `docs/camera_architecture.md`,
+  `docs/face_detection.md`).
 
 ## Dependency Injection
 
@@ -306,7 +315,8 @@ Design system (Task 1.0) — see `docs/design_system.md` for the full reference
   `MemoryAssistantDatabase`, all seven DAOs, and `@Binds` bindings from each
   `data/repository/*Impl` to its `domain/repository` interface.
 - `di/CameraModule` — `@Binds` `CameraController` to `CameraControllerImpl`
-  (`@Singleton`, `@ApplicationContext` injected).
+  (`@Singleton`, `@ApplicationContext` injected) and `FaceDetectionEngine` to
+  `MLKitFaceDetectionEngine` (unscoped, one per `CameraViewModel`).
 
 ## Build Verification
 
@@ -335,9 +345,9 @@ only (`NewerVersionAvailable`, `GradleDependency`, `AndroidGradlePluginVersion`,
 - `gradle-wrapper.properties`, `settings.gradle.kts`, root `build.gradle.kts`,
   `gradle.properties`, and Kotlin/AGP/Compose/SDK versions were left untouched.
 - New dependency additions: kotlinx-serialization (plugin + runtime, Task 0.1),
-  Room 2.8.4 (runtime, ktx, KSP compiler, Task 0.2), and CameraX 1.6.1
-  (core, camera2, lifecycle, view — Task 2.1A) — all approved. Existing
-  versions were never bumped.
+  Room 2.8.4 (runtime, ktx, KSP compiler, Task 0.2), CameraX 1.6.1
+  (core, camera2, lifecycle, view — Task 2.1A), and ML Kit face-detection
+  16.1.7 (Task 2.2) — all approved. Existing versions were never bumped.
 - Task 0.3 added **no** dependencies: `core/ai` uses only the Kotlin standard
   library plus existing `core/common` / `core/model` types.
 - Task 1.0 added **no** dependencies and no icons: the design system is built
@@ -363,6 +373,13 @@ only (`NewerVersionAvailable`, `GradleDependency`, `AndroidGradlePluginVersion`,
   to the existing camera screen via `CameraRoute(angle)`. Capture remains a
   placeholder (no image saved) — the camera screen pops back to the wizard on
   `onCaptured`.
+- Task 2.2 added **only** ML Kit face-detection 16.1.7 (plus declaring the
+  already-transitive `androidx.camera:camera-core` explicitly for
+  `ImageAnalysis`): on-device detection only. No FaceNet, no recognition, no
+  Room/repositories, no Firebase, no capture/image saving, no business logic.
+  `MLKitFaceDetectionEngine` is the only class importing `com.google.mlkit.*`;
+  `FrameAnalyzer` closes every `ImageProxy` and runs detection on a background
+  scope.
 - No TODOs, no fake implementations, no commented-out code. Placeholder AI
   engines throw `UnsupportedOperationException("Not implemented yet.")`.
 - `domain/usecase` and `core/util` remain reserved empty packages via
@@ -430,11 +447,20 @@ only (`NewerVersionAvailable`, `GradleDependency`, `AndroidGradlePluginVersion`,
   `displayName`. The camera screen shows a "Required angle" banner and a
   placeholder "Capture {angle}" button; tapping it (or Back) pops back to the
   same wizard step — no image is captured or saved yet.
+- **Milestone 2 — Task 2.2 (done):** On-device face detection. ML Kit
+  face-detection 16.1.7 added; `ImageAnalysis` bound alongside the preview.
+  `FrameAnalyzer` → `FaceDetectionEngine` → `MLKitFaceDetectionEngine` return
+  immutable `DetectedFace` / `BoundingBox` / `FaceLandmarks` / `HeadPose`
+  models; `CameraPreviewScreen` draws green rectangles and shows
+  `Face Detected` / `No Face Detected` plus Head Yaw / Pitch / Roll. Frames
+  are processed on a background scope, only the latest frame is handled, and
+  every `ImageProxy` is closed. No FaceNet, recognition, Room, Firebase, or
+  image capture. See `docs/face_detection.md`.
 - **Milestone 1 (future):** `core/util` fill-in; onboarding flow; Settings
   persistence (DataStore); wire repositories into feature ViewModels/use cases.
 - **Milestone 2 (future):** `domain/usecase` fill-in; real engine
   implementations (FaceNet / Vosk / Gemma) swapped in behind the `core/ai`
   contracts; recognition workflows; real capture + image saving.
-- **Milestone 3+ (future):** CameraX capture, ML Kit / FaceNet recognition,
+- **Milestone 3+ (future):** CameraX capture, FaceNet recognition,
   Vosk conversation, Gemma local AI, Reminders via WorkManager/AlarmManager,
   emergency features, wearable pairing.

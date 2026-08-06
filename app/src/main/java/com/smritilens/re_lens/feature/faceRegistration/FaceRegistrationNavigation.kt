@@ -6,12 +6,14 @@ import com.smritilens.re_lens.navigation.FaceRegistrationWizardRoute
 
 fun NavGraphBuilder.faceRegistrationDestination(
     onBack: () -> Unit,
-    onFinish: () -> Unit
+    onFinish: () -> Unit,
+    onCapture: (FaceCaptureStep) -> Unit
 ) {
     composable<FaceRegistrationWizardRoute> {
         FaceRegistrationWizardScreen(
             onBack = onBack,
-            onFinish = onFinish
+            onFinish = onFinish,
+            onCapture = onCapture
         )
     }
 }

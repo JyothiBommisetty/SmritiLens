@@ -40,7 +40,7 @@ fun AppNavHost(
         homeDestination(
             onNavigateToOnboarding = { navController.navigate(OnboardingRoute) },
             onNavigateToPeople = { navController.navigate(PeopleRoute) },
-            onNavigateToCamera = { navController.navigate(CameraRoute) },
+            onNavigateToCamera = { navController.navigate(CameraRoute()) },
             onNavigateToConversation = { navController.navigate(ConversationRoute) },
             onNavigateToMemory = { navController.navigate(MemoryRoute) },
             onNavigateToReminders = { navController.navigate(RemindersRoute) },
@@ -69,10 +69,14 @@ fun AppNavHost(
         )
         faceRegistrationDestination(
             onBack = { navController.popBackStack() },
-            onFinish = { navController.popBackStack() }
+            onFinish = { navController.popBackStack() },
+            onCapture = { step ->
+                navController.navigate(CameraRoute(angle = step.displayName))
+            }
         )
         cameraDestination(
-            onBack = { navController.popBackStack() }
+            onBack = { navController.popBackStack() },
+            onCaptured = { navController.popBackStack() }
         )
         conversationDestination(
             onBack = { navController.popBackStack() }

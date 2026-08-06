@@ -30,7 +30,7 @@ data class FaceRegistrationWizardRoute(
 )
 
 @Serializable
-data object CameraRoute
+data class CameraRoute(val angle: String? = null)
 
 @Serializable
 data object ConversationRoute

@@ -1,7 +1,7 @@
 # RElens — Camera Architecture
 
 > AI-Powered Wearable Memory Assistance System
-> Milestone 2 — Task 2.1A (Camera Infrastructure)
+> Milestone 2 — Task 2.1A (Camera Infrastructure) & Task 2.1B (Wizard Integration)
 
 This document describes the camera foundation: the CameraX preview pipeline,
 permission flow, and the controller abstraction that keeps CameraX out of the
@@ -19,9 +19,15 @@ Task 2.1A implements **preview only**:
 - Loading / permission / unavailable / preview states
 - `CameraController` abstraction that encapsulates CameraX
 
+Task 2.1B wires the face registration wizard to the camera screen:
+
+- Each wizard `CaptureStep` navigates to `CameraPreviewScreen` passing the
+  required angle (`CameraRoute(angle: String?)`).
+- A placeholder "Capture {angle}" button returns to the wizard step without
+  saving anything.
+
 Not included (by design): image analysis, ML Kit, face detection, bitmap
-processing, image saving, AI, and any navigation into the face registration
-wizard (that is Task 2.1B).
+processing, image saving, and AI.
 
 ## Dependencies
 

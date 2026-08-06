@@ -40,7 +40,8 @@ fun CaptureStep(
     progress: CaptureProgress,
     onExit: () -> Unit,
     onBack: () -> Unit,
-    onNext: () -> Unit
+    onNext: () -> Unit,
+    onCapture: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     AppScaffold(title = "Capture Faces", onBack = onExit) {
@@ -89,6 +90,12 @@ fun CaptureStep(
             Column(
                 modifier = Modifier.padding(horizontal = Spacing.MD, vertical = Spacing.MD)
             ) {
+                PrimaryButton(
+                    text = "Capture ${step.displayName}",
+                    onClick = onCapture,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(Spacing.SM))
                 SecondaryButton(
                     text = "Skip",
                     onClick = {},

@@ -9,7 +9,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 fun FaceRegistrationWizardScreen(
     onBack: () -> Unit,
     onFinish: () -> Unit,
-    onCapture: (FaceCaptureStep) -> Unit
+    onCapture: (personId: String, step: FaceCaptureStep) -> Unit
 ) {
     val viewModel: FaceRegistrationViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsState()
@@ -30,7 +30,7 @@ fun FaceRegistrationWizardScreen(
                 }
             },
             onNext = viewModel::onNext,
-            onCapture = { onCapture(state.currentStep) }
+            onCapture = { onCapture(state.personId, state.currentStep) }
         )
 
         is FaceRegistrationUiState.Preview -> FaceRegistrationPreview(

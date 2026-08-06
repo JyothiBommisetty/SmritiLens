@@ -70,8 +70,13 @@ fun AppNavHost(
         faceRegistrationDestination(
             onBack = { navController.popBackStack() },
             onFinish = { navController.popBackStack() },
-            onCapture = { step ->
-                navController.navigate(CameraRoute(angle = step.displayName))
+            onCapture = { personId, step ->
+                navController.navigate(
+                    CameraRoute(
+                        personId = personId,
+                        captureAngle = step.name
+                    )
+                )
             }
         )
         cameraDestination(

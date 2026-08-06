@@ -44,12 +44,14 @@ import com.smritilens.re_lens.core.ui.theme.Spacing
 @Composable
 fun CameraPreviewScreen(
     onBack: () -> Unit,
-    angleName: String?,
+    personId: String?,
+    captureAngleName: String?,
     onCaptured: () -> Unit
 ) {
     val viewModel: CameraViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsState()
     val overlayState by viewModel.overlayState.collectAsState()
+    val isCapturing by viewModel.isCapturing.collectAsState()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -75,8 +77,14 @@ fun CameraPreviewScreen(
             CameraUiState.CameraPreview -> PreviewContent(
                 previewView = previewView,
                 overlayState = overlayState,
-                angleName = angleName,
-                onCapture = onCaptured
+                captureAngleName = captureAngleName,
+                isCapturing = isCapturing,
+                onCapture = {
+                    viewModel.capturePhoto(
+                        onCaptured = onCaptured,
+                        onError = { }
+                    )
+                }
             )
             CameraUiState.CameraUnavailable -> CameraUnavailableContent(onBack = onBack)
         }
@@ -124,7 +132,8 @@ private fun LoadingContent() {
 private fun PreviewContent(
     previewView: PreviewView,
     overlayState: FaceOverlayState,
-    angleName: String?,
+    captureAngleName: String?,
+    isCapturing: Boolean,
     onCapture: () -> Unit
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
@@ -150,7 +159,7 @@ private fun PreviewContent(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(Spacing.MD)
         ) {
-            if (angleName != null) {
+            if (captureAngleName != null) {
                 val colors = MaterialTheme.colorScheme
                 Surface(
                     shape = RoundedCornerShape(CornerRadius.Large),
@@ -158,7 +167,7 @@ private fun PreviewContent(
                     contentColor = colors.onSurface
                 ) {
                     Text(
-                        text = "Required angle: $angleName",
+                        text = "Required angle: $captureAngleName",
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(Spacing.MD),
                         textAlign = TextAlign.Center
@@ -166,8 +175,10 @@ private fun PreviewContent(
                 }
             }
             PrimaryButton(
-                text = if (angleName != null) "Capture $angleName" else "Capture",
+                text = if (isCapturing) "Saving…" else
+                    if (captureAngleName != null) "Capture $captureAngleName" else "Capture",
                 onClick = onCapture,
+                enabled = !isCapturing,
                 modifier = Modifier.fillMaxWidth()
             )
         }

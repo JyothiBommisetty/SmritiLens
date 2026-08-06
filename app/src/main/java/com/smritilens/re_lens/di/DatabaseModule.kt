@@ -2,7 +2,10 @@ package com.smritilens.re_lens.di
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.smritilens.re_lens.core.common.Constants
+import com.smritilens.re_lens.data.local.dao.FaceCaptureDao
 import com.smritilens.re_lens.data.local.dao.FaceEmbeddingDao
 import com.smritilens.re_lens.data.local.dao.MemoryDao
 import com.smritilens.re_lens.data.local.dao.PairConfigDao
@@ -11,6 +14,7 @@ import com.smritilens.re_lens.data.local.dao.QuestionLogDao
 import com.smritilens.re_lens.data.local.dao.ReminderDao
 import com.smritilens.re_lens.data.local.dao.UnknownPersonDao
 import com.smritilens.re_lens.data.local.database.MemoryAssistantDatabase
+import com.smritilens.re_lens.data.repository.FaceCaptureRepositoryImpl
 import com.smritilens.re_lens.data.repository.FaceEmbeddingRepositoryImpl
 import com.smritilens.re_lens.data.repository.MemoryRepositoryImpl
 import com.smritilens.re_lens.data.repository.PairConfigRepositoryImpl
@@ -18,6 +22,7 @@ import com.smritilens.re_lens.data.repository.PersonRepositoryImpl
 import com.smritilens.re_lens.data.repository.QuestionLogRepositoryImpl
 import com.smritilens.re_lens.data.repository.ReminderRepositoryImpl
 import com.smritilens.re_lens.data.repository.UnknownPersonRepositoryImpl
+import com.smritilens.re_lens.domain.repository.FaceCaptureRepository
 import com.smritilens.re_lens.domain.repository.FaceEmbeddingRepository
 import com.smritilens.re_lens.domain.repository.MemoryRepository
 import com.smritilens.re_lens.domain.repository.PairConfigRepository
@@ -44,6 +49,10 @@ abstract class DatabaseModule {
     @Binds
     @Singleton
     abstract fun bindFaceEmbeddingRepository(impl: FaceEmbeddingRepositoryImpl): FaceEmbeddingRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindFaceCaptureRepository(impl: FaceCaptureRepositoryImpl): FaceCaptureRepository
 
     @Binds
     @Singleton
@@ -74,7 +83,34 @@ abstract class DatabaseModule {
                 context,
                 MemoryAssistantDatabase::class.java,
                 Constants.DATABASE_NAME
-            ).build()
+            ).addMigrations(MIGRATION_1_2).build()
+
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `face_captures` (
+                        `captureId` TEXT NOT NULL,
+                        `personId` TEXT NOT NULL,
+                        `captureAngle` TEXT NOT NULL,
+                        `imagePath` TEXT NOT NULL,
+                        `createdAt` TEXT NOT NULL,
+                        PRIMARY KEY(`captureId`),
+                        FOREIGN KEY(`personId`) REFERENCES `people`(`personId`)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_face_captures_personId` " +
+                        "ON `face_captures` (`personId`)"
+                )
+            }
+        }
+
+        @Provides
+        fun provideFaceCaptureDao(database: MemoryAssistantDatabase): FaceCaptureDao =
+            database.faceCaptureDao()
 
         @Provides
         fun providePersonDao(database: MemoryAssistantDatabase): PersonDao =

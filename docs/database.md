@@ -27,6 +27,7 @@ this milestone establishes the schema and data-access foundation only.
 | ------------------ | ------------------ | --------------------------------------------------- |
 | `PersonEntity`     | `people`           | Known person profile for recognition & memory link  |
 | `FaceEmbeddingEntity` | `face_embeddings` | One face embedding vector per person per angle     |
+| `FaceCaptureEntity` | `face_captures`    | Persisted JPEG capture per person per angle (Task 2.3) |
 | `MemoryEntity`     | `memories`         | A memory tied (optionally) to a person              |
 | `ReminderEntity`   | `reminders`        | Caregiver/medicine reminder                          |
 | `UnknownPersonEntity` | `unknown_people` | Detected-but-unidentified person awaiting review    |
@@ -39,20 +40,24 @@ this milestone establishes the schema and data-access foundation only.
 | ----------------- | ------------------ | ----------------------------------------------------- | --------- |
 | people            | `personId`         | —                                                     | —         |
 | face_embeddings   | `embeddingId`      | `personId` → people.personId                          | CASCADE   |
+| face_captures     | `captureId`        | `personId` → people.personId                          | CASCADE   |
 | memories          | `memoryId`         | `personId` → people.personId (nullable)               | CASCADE   |
 | reminders         | `reminderId`       | —                                                     | —         |
 | unknown_people    | `unknownPersonId`  | —                                                     | —         |
 | question_logs     | `questionId`       | `matchedMemoryId` → memories.memoryId (nullable)      | SET_NULL  |
 | pair_configs      | `pairToken`        | —                                                     | —         |
 
-Foreign-key columns are indexed (`personId` on `face_embeddings`/`memories`,
-`matchedMemoryId` on `question_logs`) for join performance and to satisfy
-Room's index lint rule.
+Foreign-key columns are indexed (`personId` on `face_embeddings`/`face_captures`/
+`memories`, `matchedMemoryId` on `question_logs`) for join performance and to
+satisfy Room's index lint rule.
 
 ## Relationships
 
 - **people 1 ─ N face_embeddings** — a person owns multiple embeddings (one per
   capture angle). Deleting a person removes their embeddings (CASCADE).
+- **people 1 ─ N face_captures** — a person owns the captured JPEG photos (one
+  per angle, Task 2.3). Deleting a person removes their capture records
+  (CASCADE; the files in `filesDir/face_captures` are managed by the app).
 - **people 1 ─ N memories** — a memory belongs to at most one person; it is
   nullable so unlinked memories may exist. Deleting a person cascades.
 - **memories 1 ─ 0..N question_logs** — a question log may reference the memory
@@ -124,11 +129,11 @@ serialized to TEXT columns by Room's built-in enum support.
 | `PatientResponse`  | `NOT_ASKED, TAKEN, REFUSED, NO_RESPONSE`          | reminders        |
 | `SourceType`       | `CAMERA, CONVERSATION, MANUAL, IMPORTED`          | memories         |
 | `CaregiverStatus`  | `UNREVIEWED, APPROVED, REJECTED`                  | unknown_people   |
-| `CaptureAngle`     | `FRONT, LEFT, RIGHT, UP, DOWN`                    | face_embeddings  |
+| `CaptureAngle`     | `FRONT, LEFT, RIGHT, UP, DOWN`                    | face_embeddings, face_captures |
 
 ## DAOs
 
-Seven DAOs in `data/local/dao`, each exposing standard CRUD via suspend
+Eight DAOs in `data/local/dao`, each exposing standard CRUD via suspend
 functions plus `Flow`-based observation queries (simple, purpose-built queries
 only — no complex SQL):
 
@@ -136,6 +141,7 @@ only — no complex SQL):
 | ------------------- | ----------------------------------------- |
 | `PersonDao`         | all people (name asc), by id              |
 | `FaceEmbeddingDao`  | by person (createdAt asc), delete by person |
+| `FaceCaptureDao`    | by person (createdAt asc), delete by person |
 | `MemoryDao`         | all (dateTime desc), by person            |
 | `ReminderDao`       | all (reminderTime asc), by id             |
 | `UnknownPersonDao`  | all (createdAt desc), by id               |
@@ -158,8 +164,9 @@ only — no complex SQL):
 `di/DatabaseModule` (Hilt, `SingletonComponent`):
 
 - `@Provides` the singleton `MemoryAssistantDatabase` (built with
-  `Room.databaseBuilder`).
-- `@Provides` all seven DAOs from the database.
+  `Room.databaseBuilder`, migrates v1 → v2 via `MIGRATION_1_2` which creates
+  `face_captures`).
+- `@Provides` all eight DAOs from the database.
 - `@Binds` each `*RepositoryImpl` to its domain interface (singleton).
 
 ## Verification

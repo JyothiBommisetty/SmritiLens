@@ -6,6 +6,7 @@ import androidx.room.TypeConverters
 import com.smritilens.re_lens.data.local.converter.FloatArrayConverter
 import com.smritilens.re_lens.data.local.converter.LocalDateTimeConverter
 import com.smritilens.re_lens.data.local.converter.StringListConverter
+import com.smritilens.re_lens.data.local.dao.FaceCaptureDao
 import com.smritilens.re_lens.data.local.dao.FaceEmbeddingDao
 import com.smritilens.re_lens.data.local.dao.MemoryDao
 import com.smritilens.re_lens.data.local.dao.PairConfigDao
@@ -13,6 +14,7 @@ import com.smritilens.re_lens.data.local.dao.PersonDao
 import com.smritilens.re_lens.data.local.dao.QuestionLogDao
 import com.smritilens.re_lens.data.local.dao.ReminderDao
 import com.smritilens.re_lens.data.local.dao.UnknownPersonDao
+import com.smritilens.re_lens.data.local.entity.FaceCaptureEntity
 import com.smritilens.re_lens.data.local.entity.FaceEmbeddingEntity
 import com.smritilens.re_lens.data.local.entity.MemoryEntity
 import com.smritilens.re_lens.data.local.entity.PairConfigEntity
@@ -25,13 +27,14 @@ import com.smritilens.re_lens.data.local.entity.UnknownPersonEntity
     entities = [
         PersonEntity::class,
         FaceEmbeddingEntity::class,
+        FaceCaptureEntity::class,
         MemoryEntity::class,
         ReminderEntity::class,
         UnknownPersonEntity::class,
         QuestionLogEntity::class,
         PairConfigEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 @TypeConverters(
@@ -44,6 +47,8 @@ abstract class MemoryAssistantDatabase : RoomDatabase() {
     abstract fun personDao(): PersonDao
 
     abstract fun faceEmbeddingDao(): FaceEmbeddingDao
+
+    abstract fun faceCaptureDao(): FaceCaptureDao
 
     abstract fun memoryDao(): MemoryDao
 

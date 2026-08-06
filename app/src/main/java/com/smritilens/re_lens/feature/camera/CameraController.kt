@@ -3,6 +3,7 @@ package com.smritilens.re_lens.feature.camera
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.view.PreviewView
 import androidx.lifecycle.LifecycleOwner
+import java.io.File
 
 /**
  * Abstraction over CameraX that the UI layer talks to.
@@ -34,6 +35,18 @@ interface CameraController {
         previewView: PreviewView,
         analyzer: ImageAnalysis.Analyzer?,
         onBound: () -> Unit,
+        onError: (Throwable) -> Unit
+    )
+
+    /**
+     * Takes a single photo and writes the JPEG into [destination]. Must be
+     * called after a successful [bindPreview] with an active [ImageCapture]
+     * use case; otherwise [onError] is invoked. Callbacks arrive on the main
+     * thread.
+     */
+    fun captureImage(
+        destination: File,
+        onSuccess: (File) -> Unit,
         onError: (Throwable) -> Unit
     )
 

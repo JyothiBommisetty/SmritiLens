@@ -13,7 +13,8 @@ fun NavGraphBuilder.cameraDestination(
         val route = backStackEntry.toRoute<CameraRoute>()
         CameraPreviewScreen(
             onBack = onBack,
-            angleName = route.angle,
+            personId = route.personId,
+            captureAngleName = route.captureAngle,
             onCaptured = onCaptured
         )
     }

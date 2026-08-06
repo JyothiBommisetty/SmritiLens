@@ -2,6 +2,7 @@ package com.smritilens.re_lens.feature.faceRegistration
 
 sealed interface FaceRegistrationUiState {
     data class Capture(
+        val personId: String,
         val personName: String,
         val currentStep: FaceCaptureStep,
         val stepNumber: Int,

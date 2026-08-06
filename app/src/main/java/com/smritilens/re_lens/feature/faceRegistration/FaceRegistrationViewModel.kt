@@ -14,10 +14,12 @@ class FaceRegistrationViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
+    private val personId: String = savedStateHandle[KEY_PERSON_ID] ?: ""
     private val personName: String = savedStateHandle[KEY_PERSON_NAME] ?: ""
 
     private val _uiState = MutableStateFlow<FaceRegistrationUiState>(
         FaceRegistrationUiState.Capture(
+            personId = personId,
             personName = personName,
             currentStep = FaceCaptureStep.ALL.first(),
             stepNumber = 1,
@@ -75,6 +77,7 @@ class FaceRegistrationViewModel @Inject constructor(
 
     fun onRetake() {
         _uiState.value = FaceRegistrationUiState.Capture(
+            personId = personId,
             personName = personName,
             currentStep = FaceCaptureStep.ALL.first(),
             stepNumber = 1,
@@ -88,5 +91,6 @@ class FaceRegistrationViewModel @Inject constructor(
 
     private companion object {
         const val KEY_PERSON_NAME = "personName"
+        const val KEY_PERSON_ID = "personId"
     }
 }

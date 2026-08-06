@@ -2,7 +2,8 @@
 
 > AI-Powered Wearable Memory Assistance System
 > Milestone 2 — Task 2.1A (Camera Infrastructure) · Task 2.1B (Wizard
-> Integration) · Task 2.2 (On-Device Face Detection)
+> Integration) · Task 2.2 (On-Device Face Detection) · Task 2.3 (Real Capture
+> + Saving)
 
 This document describes the camera foundation: the CameraX preview pipeline,
 permission flow, and the controller abstraction that keeps CameraX out of the
@@ -36,8 +37,19 @@ Task 2.2 adds on-device face detection with ML Kit:
 - The preview screen draws green bounding boxes and shows face status plus
   head-pose debug values.
 
-Not included (by design): FaceNet, identity recognition, Room/repositories,
-Firebase, image capture, image saving, video, and business logic.
+Task 2.3 turns the placeholder capture button into real capture + saving:
+
+- An `ImageCapture` use case (bound with `Preview` and `ImageAnalysis`) writes
+  a JPEG to the app's private storage.
+- `CameraViewModel.capturePhoto` saves `face_captures/{personId}/{ANGLE}_{ts}.jpg`
+  and persists a `FaceCaptureEntity` via `FaceCaptureRepository` (Room), so
+  every captured photo is recorded per person per angle.
+- The wizard's Capture button opens the real camera; after a successful save
+  the screen pops back to the wizard step.
+
+Not included (by design): FaceNet, identity recognition, Firebase,
+video, and recognition-oriented business logic. Recognition and FaceNet
+embedding generation remain in `core/ai` (Task 2.4).
 
 ## Dependencies
 
@@ -80,16 +92,19 @@ CameraViewModel  ──►  CameraController (interface)
 
 - **`CameraController`** — interface in `feature/camera`. The only boundary
   through which the UI talks to the camera. The ViewModel and screen never
-  reference CameraX classes such as `ProcessCameraProvider`, `Preview`, or
-  `CameraSelector`.
+  reference CameraX classes such as `ProcessCameraProvider`, `Preview`,
+  `ImageCapture`, or `CameraSelector`.
 - **`CameraControllerImpl`** — `@Singleton`, injected via Hilt
   (`di/CameraModule`). Owns `ProcessCameraProvider` lookup, builds the
-  `Preview` and (when an analyzer is supplied) `ImageAnalysis` use cases,
-  binds them to a `LifecycleOwner`, and renders into a `PreviewView`.
+  `Preview`, `ImageAnalysis` (when an analyzer is supplied) and `ImageCapture`
+  use cases, binds them to a `LifecycleOwner`, and renders into a `PreviewView`.
+  `captureImage(destination)` writes a JPEG to the target file and reports
+  success/error on the main thread.
 - **`CameraViewModel`** — `@HiltViewModel`. Computes the current state from
   permission + hardware availability, relays bind outcomes, and owns the
   face-detection analyzer scope/overlay state. It never calls a CameraX API
-  directly.
+  directly. `capturePhoto` orchestrates capture + persistence through
+  `FaceCaptureRepository`, keeping Room behind the repository.
 - **`FrameAnalyzer` / `FaceDetectionEngine` / `MLKitFaceDetectionEngine`** —
   the detection pipeline. `FrameAnalyzer` is the `ImageAnalysis.Analyzer`;
   `MLKitFaceDetectionEngine` is the only class that imports `com.google.mlkit.*`.
@@ -148,15 +163,21 @@ screen never stacks stale use cases.
 1. **Permission check** — `isPermissionGranted()` via `ContextCompat`.
 2. **Availability check** — `isCameraAvailable()` via
    `PackageManager.FEATURE_CAMERA_ANY`.
-3. **Lifecycle-aware binding** — build `Preview` (and `ImageAnalysis` when an
-   analyzer is supplied), `bindToLifecycle` with `DEFAULT_BACK_CAMERA`, attach
-   the surface provider, and set the analyzer with `STRATEGY_KEEP_ONLY_LATEST`.
-4. **Lifecycle/release hygiene** — `unbind()` on exit; `unbindAll()` before
+3. **Lifecycle-aware binding** — build `Preview`, `ImageAnalysis` (when an
+   analyzer is supplied) and `ImageCapture`, `bindToLifecycle` with
+   `DEFAULT_BACK_CAMERA`, attach the surface provider, and set the analyzer
+   with `STRATEGY_KEEP_ONLY_LATEST`.
+4. **Capture** — `captureImage(destination)` invokes
+   `ImageCapture.takePicture` with `OutputFileOptions` targeting the file.
+5. **Lifecycle/release hygiene** — `unbind()` on exit; `unbindAll()` before
    each bind.
-5. **Failure surfacing** — binding exceptions become `CameraUnavailable`.
+6. **Failure surfacing** — binding exceptions become `CameraUnavailable`; capture
+   failures surface through `onError`.
 
 The controller intentionally does **not** do any frame processing, detection,
-or capture — those live behind the engine and the controller's analyzer hook.
+or recognition — those live behind the engine and the controller's analyzer
+hook. It does provide raw capture (`captureImage`) so the ViewModel can save
+photos without touching CameraX.
 
 ## Face detection
 
@@ -175,6 +196,38 @@ Task 2.2 adds a live face-detection pipeline on top of this foundation:
   `Face Detected` / `No Face Detected` plus Head Yaw / Pitch / Roll.
 
 Full pipeline, threading, and performance details: `docs/face_detection.md`.
+
+## Real capture + saving (Task 2.3)
+
+Task 2.3 replaces the placeholder Capture button with a real photo capture and
+persists each shot so registered people accumulate their captured angles.
+
+Capture flow:
+
+- The wizard passes `personId` and the required angle to the camera via
+  `CameraRoute(personId, captureAngle)` (was `angle: String?`).
+- `CameraPreviewScreen`'s "Capture {angle}" button calls
+  `CameraViewModel.capturePhoto(onCaptured, onError)`.
+- `CameraViewModel` builds the destination file at
+  `filesDir/face_captures/{personId}/{ANGLE}_{timestamp}.jpg`, then calls
+  `CameraController.captureImage(destination, onSuccess, onError)`.
+- On success it persists a `FaceCaptureEntity` (captureId, personId,
+  captureAngle, imagePath, createdAt) via `FaceCaptureRepository` (Room) and
+  then invokes `onCaptured` so navigation pops back to the wizard step.
+- While saving, the button shows "Saving…" and is disabled; double-taps are
+  guarded by an `isCapturing` flag.
+
+Data layer:
+
+- `FaceCaptureEntity` — new Room table `face_captures`, FK → `people`
+  (`ON DELETE CASCADE`), index on `personId`, schema version bumped 1 → 2 with
+  a `MIGRATION_1_2` added in `DatabaseModule`.
+- `FaceCaptureDao` — `insert`, `observeByPersonId`, `deleteByPersonId`.
+- `FaceCaptureRepository` / `FaceCaptureRepositoryImpl` — bound in
+  `DatabaseModule`; Room is never accessed directly from the ViewModel.
+
+The saved JPEGs are the source input that FaceNet (Task 2.4) will read to build
+embeddings; recognition and embedding generation stay in `core/ai`.
 
 ## Future: FaceNet recognition
 

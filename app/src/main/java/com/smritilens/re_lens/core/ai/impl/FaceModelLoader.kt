@@ -85,9 +85,3 @@ class FaceModelLoader @Inject constructor(
         const val OUTPUT_DIMENSION = 512
     }
 }
-
-/** Wraps a genuine TensorFlow Lite model-loading failure (corrupt asset). */
-internal class ModelLoadError(cause: Throwable) : Exception(
-    "Failed to load the FaceNet model from assets: ${cause.message}",
-    cause
-)

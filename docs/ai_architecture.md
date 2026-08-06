@@ -3,6 +3,7 @@
 > AI-Powered Wearable Memory Assistance System
 > Milestone 0 — Task 0.3 (AI Abstraction Layer)
 > Milestone 2 — Task 2.4 (FaceNet Embedding Pipeline)
+> Milestone 2 — Task 2.5 (Speech Recognition Pipeline)
 
 This document describes the abstraction layer that defines **what** the app
 needs from AI without committing to **how** it is implemented. Every AI
@@ -211,6 +212,55 @@ OperationResult.Error(
 - Recognition (`FaceRecognitionEngine.recognize`) and enrolment
 - Room/repository access
 - Face cropping from detection results (whole snapshot is used for now)
+
+## Speech Recognition Pipeline (Task 2.5)
+
+Task 2.5 implements the on-device, offline **speech-to-text** pipeline via
+Vosk. Like Task 2.4 it is engine-only and independent: it does **not** connect
+to the UI, repositories, or workflows yet, and it never fabricates a
+transcript — a missing model always surfaces a typed error via
+`OperationResult`.
+
+### New components
+
+- **`SpeechModelLoader`** (`core/ai/impl`) — resolves and owns the Vosk model.
+  It checks (1) a runtime model directory at `filesDir/{INTERNAL_MODEL_DIR}`
+  (`vosk-model`) or (2) a bundled model under `assets/{MODEL_ASSET_DIR}`
+  (`vosk-model-en-us`), copying the asset out to internal storage on first
+  use. Exposes `modelOrNull(): Model?` (`null` when absent), `isModelAvailable()`,
+  `sampleRate` (16 kHz mono), and `close()`. A corrupt/invalid model throws
+  `ModelLoadError`.
+- **`VoskSpeechRecognitionEngine`** (`core/ai/impl`) — `@Singleton`
+  implementation of `SpeechRecognitionEngine.recognizeSpeech(audioFilePath):
+  OperationResult<SpeechTranscript>` on `Dispatchers.Default`. Reads the audio
+  as 16 kHz mono PCM (strips a standard RIFF/WAV header when present), feeds it
+  to `org.vosk.Recognizer` in 8 KB chunks, and returns the real `finalResult`
+  text. A missing model maps to `ModelNotAvailableError`; an unreadable file or
+  transcription failure maps to a generic `OperationResult.Error`.
+
+### Typed model-missing behavior
+
+When no Vosk model is present, the pipeline returns:
+
+```
+OperationResult.Error(
+    message = "Vosk speech model is not available. Add a model to vosk-model-en-us or vosk-model.",
+    cause = ModelNotAvailableError("Missing Vosk speech model.")
+)
+```
+
+### Dependency
+
+`com.alphacephei:vosk-android:0.3.75` was added to the version catalog and
+`app/build.gradle.kts`. Vosk artifacts stay isolated to `core/ai/impl` — no
+other layer imports `org.vosk.*`.
+
+### Deliberately out of scope (next task)
+
+- Streaming/partial-result emission (chunks are fed but partial hypotheses are
+  not surfaced)
+- Wiring to audio capture, the UI, or repositories
+- Additional languages beyond the bundled model's
 
 ## Verification
 

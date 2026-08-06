@@ -18,7 +18,7 @@ RElens (SmritiLens) Android application.
 | DI                   | Hilt 2.59.2 + KSP 2.3.6                                      |
 | Serialization        | kotlinx-serialization 1.9.0 (plugin 2.2.10) — approved add   |
 | Persistence          | Room 2.8.4 (runtime, ktx, KSP compiler) — approved add       |
-| On-device ML         | ML Kit face-detection 16.1.7 (Task 2.2) · TensorFlow Lite 2.16.1 (Task 2.4) — approved adds |
+| On-device ML         | ML Kit face-detection 16.1.7 (Task 2.2) · TensorFlow Lite 2.16.1 (Task 2.4) · Vosk 0.3.75 (Task 2.5) · MediaPipe tasks-genai 0.10.27 (Task 3.1) — approved adds |
 | minSdk / targetSdk   | 26 / 36                                                      |
 | compileSdk           | 37                                                           |
 
@@ -49,9 +49,11 @@ com.smritilens.re_lens
 │   │   ├── contracts/        # Engine interfaces (face, speech, ...)
 │   │   ├── models/           # Immutable AI I/O data classes
 │   │   ├── exceptions/       # Sealed AIError hierarchy
-│   │   ├── impl/             # Task 2.4: FaceNet embedding pipeline
-│   │   │                     #   FaceModelLoader, FacePreprocessor,
-│   │   │                     #   FaceEmbeddingGenerator, TFLiteFaceEmbeddingEngine
+│   │   ├── impl/             # Task 2.4/2.5: real engine pipelines
+│   │   │                     #   2.4 FaceNet: FaceModelLoader, FacePreprocessor,
+│   │   │                     #     FaceEmbeddingGenerator, TFLiteFaceEmbeddingEngine
+│   │   │                     #   2.5 Vosk: SpeechModelLoader, VoskSpeechRecognitionEngine
+│   │   │                     #   shared: ModelLoadError
 │   │   └── placeholder/      # Throwing placeholder engines (no impl)
 │   ├── common/               # Constants, OperationResult<T>
 │   ├── model/                # Shared enums (status, source, angles, ...)
@@ -111,9 +113,9 @@ See `docs/face_detection.md` for the on-device face detection pipeline
 
 ### AI Abstraction Layer (`core/ai`)
 
-Defines *what* the app needs from AI without committing to *how* it is
-implemented. Interfaces only — no FaceNet, Vosk, Gemma, ML Kit, CameraX, or
-Firebase code is present in this milestone (see `docs/ai_architecture.md`).
+Interfaces define *what* the app needs from AI; real engine implementations
+live in `core/ai/impl` (no FaceNet, Vosk, Gemma, ML Kit, CameraX, or Firebase
+code outside of it — see `docs/ai_architecture.md`).
 
 - `contracts/` — 7 engine interfaces: `FaceRecognitionEngine`,
   `SpeechRecognitionEngine`, `SummarizationEngine`, `KeywordExtractionEngine`,
@@ -121,8 +123,11 @@ Firebase code is present in this milestone (see `docs/ai_architecture.md`).
   `suspend` and return `OperationResult<T>`.
 - `models/` — 10 immutable data classes used as engine I/O.
 - `exceptions/` — sealed `AIError` base plus `RecognitionError`,
-  `SpeechRecognitionError`, `SummarizationError`, `SearchError`, `SyncError`.
-- `placeholder/` — 5 engines that compile but always
+  `SpeechRecognitionError`, `SummarizationError`, `SearchError`, `SyncError`,
+  and `ModelNotAvailableError`.
+- `impl/` — real engines: Task 2.4 FaceNet embedding pipeline, Task 2.5 Vosk
+  speech pipeline (see `ai_architecture.md`); `ModelLoadError` shared.
+- `placeholder/` — engines that compile but always
   `throw UnsupportedOperationException("Not implemented yet.")`; they exist so
   features can wire the interfaces today and swap real engines later.
 - `core/common/OperationResult` — project-wide sealed interface with `Success`,
@@ -406,6 +411,14 @@ only (`NewerVersionAvailable`, `GradleDependency`, `AndroidGradlePluginVersion`,
   tensor, `[-1,1]`), `FaceEmbeddingGenerator` (real inference only — never
   fabricates), `FaceEmbeddingResult` model. Bound via `di/AiModule`. No
   recognition, cosine similarity, Room/repository access, or fake embeddings.
+- Task 2.5 added `com.alphacephei:vosk-android:0.3.75` (approved): the Vosk
+  speech-to-text pipeline. `SpeechRecognitionEngine` +
+  `VoskSpeechRecognitionEngine` (interface + impl), `SpeechModelLoader`
+  (resolves a model from `filesDir/vosk-model` or `assets/vosk-model-en-us`,
+  returns `null`/typed `ModelNotAvailableError` when absent), real
+  `org.vosk.Recognizer` transcription on `Dispatchers.Default` (never
+  fabricates), `SpeechTranscript` result. Bound via `di/AiModule`. No audio
+  capture, UI, repository access, or fake transcripts.
 - No TODOs, no fake implementations, no commented-out code. Placeholder AI
   engines throw `UnsupportedOperationException("Not implemented yet.")`.
 - `domain/usecase` and `core/util` remain reserved empty packages via
@@ -499,11 +512,19 @@ only (`NewerVersionAvailable`, `GradleDependency`, `AndroidGradlePluginVersion`,
   binding. Missing model → typed `OperationResult.Error`, never a crash or fake
   embedding. No recognition, matching, cosine similarity, Room, or repositories.
   See `docs/ai_architecture.md`.
+- **Milestone 2 — Task 2.5 (done):** Vosk speech-to-text pipeline. Added
+  `com.alphacephei:vosk-android:0.3.75`. `SpeechRecognitionEngine` contract +
+  `VoskSpeechRecognitionEngine` impl, `SpeechModelLoader` (resolves a model from
+  `filesDir/vosk-model` or `assets/vosk-model-en-us`, `null` when absent),
+  `ModelNotAvailableError` for a missing model, `SpeechTranscript` result.
+  `di/AiModule` binding. Real `org.vosk.Recognizer` transcription only — never
+  fabricated. No audio capture, UI, repositories, or Room.
+  See `docs/ai_architecture.md`.
 - **Milestone 1 (future):** `core/util` fill-in; onboarding flow; Settings
   persistence (DataStore); wire repositories into feature ViewModels/use cases.
 - **Milestone 2 (future):** `domain/usecase` fill-in; embedding-matching /
-  recognition on top of the Task 2.4 pipeline; Vosk and Gemma engines swapped
-  in behind the `core/ai` contracts; recognition workflows.
+  recognition on top of the Task 2.4 pipeline; Gemma engine behind the
+  `core/ai` contracts; recognition workflows.
 - **Milestone 3+ (future):** FaceNet recognition completion, Vosk
   conversation, Gemma local AI, Reminders via WorkManager/AlarmManager,
   emergency features, wearable pairing.

@@ -71,6 +71,8 @@ dependencies {
 
     implementation(libs.mlkit.face.detection)
     implementation(libs.tensorflow.lite)
+    implementation(libs.vosk.android)
+    implementation(libs.mediapipe.genai)
 
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))

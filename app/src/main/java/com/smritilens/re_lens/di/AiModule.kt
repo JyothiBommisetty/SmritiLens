@@ -1,7 +1,9 @@
 package com.smritilens.re_lens.di
 
 import com.smritilens.re_lens.core.ai.contracts.FaceEmbeddingEngine
+import com.smritilens.re_lens.core.ai.contracts.SpeechRecognitionEngine
 import com.smritilens.re_lens.core.ai.impl.TFLiteFaceEmbeddingEngine
+import com.smritilens.re_lens.core.ai.impl.VoskSpeechRecognitionEngine
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -17,4 +19,10 @@ abstract class AiModule {
     abstract fun bindFaceEmbeddingEngine(
         impl: TFLiteFaceEmbeddingEngine
     ): FaceEmbeddingEngine
+
+    @Binds
+    @Singleton
+    abstract fun bindSpeechRecognitionEngine(
+        impl: VoskSpeechRecognitionEngine
+    ): SpeechRecognitionEngine
 }

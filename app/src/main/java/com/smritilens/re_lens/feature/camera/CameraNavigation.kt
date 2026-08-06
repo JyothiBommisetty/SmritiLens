@@ -6,6 +6,6 @@ import com.smritilens.re_lens.navigation.CameraRoute
 
 fun NavGraphBuilder.cameraDestination(onBack: () -> Unit) {
     composable<CameraRoute> {
-        CameraScreen(onBack = onBack)
+        CameraPreviewScreen(onBack = onBack)
     }
 }

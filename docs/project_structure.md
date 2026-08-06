@@ -80,7 +80,8 @@ com.smritilens.re_lens
 │   │                         #   list, detail, register, edit
 │   ├── faceRegistration/     # Face registration wizard (Task 1.3, placeholder flow):
 │   │                         #   capture steps + preview
-│   ├── camera/               # Placeholder screen
+│   ├── camera/               # Camera preview (Task 2.1A): permission, lifecycle
+│   │                         #   binding, PreviewView; CameraController boundary
 │   ├── conversation/         # Placeholder screen
 │   ├── memory/               # Placeholder screen
 │   ├── reminders/            # Placeholder screen
@@ -98,6 +99,8 @@ See `docs/database.md` for the full persistence layer reference (schema,
 entities, keys, relationships, converters, enums, DAOs).
 See `docs/ai_architecture.md` for the full AI abstraction layer reference
 (contracts, models, errors, placeholder engines, implementation plan).
+See `docs/camera_architecture.md` for the camera foundation reference
+(CameraX preview, permission flow, controller abstraction, ML Kit plans).
 
 ### AI Abstraction Layer (`core/ai`)
 
@@ -150,7 +153,7 @@ feature/<name>/
 | home         | `HomeRoute`     | Patient dashboard: greeting, orientation, positive memory, next reminder, quick actions, today's memories, emergency (sample data) |
 | people       | `PeopleRoute` / `PersonDetailRoute(personId)` / `RegisterPersonRoute` / `EditPersonRoute(personId)` | People management: list (cards, FAB), detail (edit/delete/capture faces), register + edit forms (validation, sample data) |
 | faceRegistration | `FaceRegistrationWizardRoute(personId, personName)` | Face registration wizard (Task 1.3): 5 capture steps (Front/Left/Right/Up/Down) then preview; placeholder illustrations, returns to Person Detail |
-| camera       | `CameraRoute`   | Placeholder, back to Home               |
+| camera       | `CameraRoute`   | Camera preview (Task 2.1A): runtime permission, lifecycle binding, `PreviewView`, permission/loading/unavailable states |
 | conversation | `ConversationRoute`| Placeholder, back to Home             |
 | memory       | `MemoryRoute`   | Placeholder, back to Home               |
 | reminders    | `RemindersRoute`| Placeholder, back to Home               |
@@ -165,22 +168,25 @@ via `composable<Route>` / `navigate(Route)` / `popUpTo<Route>`.
 > **no functionality** and no business logic. Only `SplashViewModel`
 > drives navigation (auto-advance). `HomeViewModel` gained real dashboard
 > state (clock loop + hardcoded samples) in Task 1.1, the people feature
-> gained real screen/state/navigation scaffolding in Task 1.2, and the face
-> registration wizard (state machine + preview) landed in Task 1.3 — none
-> hold business logic. The remaining `@HiltViewModel`s are present as the
-> required per-feature skeleton and will be wired to their screens as each
-> feature gains real state in later milestones.
+> gained real screen/state/navigation scaffolding in Task 1.2, the face
+> registration wizard (state machine + preview) landed in Task 1.3, and the
+> camera feature gained a live CameraX preview (permission + lifecycle) in
+> Task 2.1A — none hold business logic. The remaining `@HiltViewModel`s are
+> present as the required per-feature skeleton and will be wired to their
+> screens as each feature gains real state in later milestones.
 
 ## Navigation
 
 - `navigation/NavRoutes.kt` — the fourteen `@Serializable` route objects:
   ten top-level `data object`s plus `PersonDetailRoute(personId)`,
-  `RegisterPersonRoute`, `EditPersonRoute(personId)`, and
-  `FaceRegistrationWizardRoute(personId, personName)`.
+  `RegisterPersonRoute`, `EditPersonRoute(personId)`,
+  `FaceRegistrationWizardRoute(personId, personName)`, and
+  `CameraRoute`.
 - `navigation/AppNavHost.kt` — root `NavHost`; start destination is `SplashRoute`.
   Each feature registers its destination(s) via a `NavGraphBuilder` extension;
-  the people extension registers four routes (list, detail, register, edit)
-  and the face registration extension registers the wizard route.
+  the people extension registers four routes (list, detail, register, edit),
+  the face registration extension registers the wizard route, and the camera
+  extension registers the camera preview.
 
 ### Launch flow
 
@@ -263,6 +269,12 @@ Design system (Task 1.0) — see `docs/design_system.md` for the full reference
   status, Retake/Finish/Cancel). Driven by `FaceRegistrationViewModel`
   (hardcoded step state machine) — no CameraX, ML Kit, AI, Room, or
   repositories.
+- `feature/camera` (Task 2.1A) — live CameraX preview. `CameraPreviewScreen`
+  renders `PreviewView` across four states (`PermissionRequired`,
+  `LoadingCamera`, `CameraPreview`, `CameraUnavailable`); a runtime permission
+  launcher drives the grant flow. `CameraViewModel` exposes the state and
+  relays bind outcomes through the `CameraController` interface — all CameraX
+  lives behind `CameraControllerImpl` (see `docs/camera_architecture.md`).
 
 ## Dependency Injection
 
@@ -271,11 +283,14 @@ Design system (Task 1.0) — see `docs/design_system.md` for the full reference
 - Manifest: `<application android:name=".MemoryAssistantApplication" .../>`
 - Every feature ships a `@HiltViewModel` (`hiltViewModel()` ready). Wired
   today: `SplashViewModel` (auto-advance), `HomeViewModel` (dashboard clock +
-  samples), the four people ViewModels (list, detail, register, edit), and
-  `FaceRegistrationViewModel` (wizard step machine).
+  samples), the four people ViewModels (list, detail, register, edit),
+  `FaceRegistrationViewModel` (wizard step machine), and `CameraViewModel`
+  (permission + preview states).
 - `di/DatabaseModule` — Hilt `SingletonComponent` module providing the singleton
   `MemoryAssistantDatabase`, all seven DAOs, and `@Binds` bindings from each
   `data/repository/*Impl` to its `domain/repository` interface.
+- `di/CameraModule` — `@Binds` `CameraController` to `CameraControllerImpl`
+  (`@Singleton`, `@ApplicationContext` injected).
 
 ## Build Verification
 
@@ -291,8 +306,7 @@ Hilt's compile-time tasks (`hiltSyncDebug`, `hiltAggregateDepsDebug`,
 
 Lint reports no actionable warnings: the remaining findings are informational
 only (`NewerVersionAvailable`, `GradleDependency`, `AndroidGradlePluginVersion`,
-`OldTargetApi`, `UseTomlInstead`) — versions are pinned per task rules and the
-version catalog is off-limits.
+`OldTargetApi`, `UseTomlInstead`) — versions are pinned per task rules.
 
 > Runtime smoke test (app launches, splash advances to Home, all screens
 > reachable) requires a connected device or emulator — none was available in
@@ -300,14 +314,14 @@ version catalog is off-limits.
 
 ## Rules Observed
 
-- Only `app/build.gradle.kts`, Kotlin sources, `AndroidManifest.xml`, XML
-  resources, and `docs/` were changed.
+- Only `app/build.gradle.kts`, `gradle/libs.versions.toml`, Kotlin sources,
+  `AndroidManifest.xml`, XML resources, and `docs/` were changed.
 - `gradle-wrapper.properties`, `settings.gradle.kts`, root `build.gradle.kts`,
-  `libs.versions.toml`, `gradle.properties`, and Kotlin/AGP/Compose/SDK
-  versions were left untouched.
-- New dependency additions: kotlinx-serialization (plugin + runtime, Task 0.1)
-  and Room 2.8.4 (runtime, ktx, KSP compiler, Task 0.2) — both approved. Only
-  `app/build.gradle.kts` was touched.
+  `gradle.properties`, and Kotlin/AGP/Compose/SDK versions were left untouched.
+- New dependency additions: kotlinx-serialization (plugin + runtime, Task 0.1),
+  Room 2.8.4 (runtime, ktx, KSP compiler, Task 0.2), and CameraX 1.6.1
+  (core, camera2, lifecycle, view — Task 2.1A) — all approved. Existing
+  versions were never bumped.
 - Task 0.3 added **no** dependencies: `core/ai` uses only the Kotlin standard
   library plus existing `core/common` / `core/model` types.
 - Task 1.0 added **no** dependencies and no icons: the design system is built
@@ -325,6 +339,10 @@ version catalog is off-limits.
   flow (illustration placeholders, hardcoded step state machine). New
   `feature/faceRegistration` package; Person Detail's "Capture Faces" button
   now launches the wizard via `FaceRegistrationWizardRoute`.
+- Task 2.1A added **only** the four CameraX artifacts (no ML Kit, no image
+  analysis, no video, no extensions): camera preview + permission + lifecycle.
+  `CameraControllerImpl` is the sole owner of CameraX classes; the ViewModel
+  and screen never import `ProcessCameraProvider`/`Preview`/`CameraSelector`.
 - No TODOs, no fake implementations, no commented-out code. Placeholder AI
   engines throw `UnsupportedOperationException("Not implemented yet.")`.
 - `domain/usecase` and `core/util` remain reserved empty packages via
@@ -376,11 +394,21 @@ version catalog is off-limits.
   hardcoded `FaceRegistrationViewModel` state machine; Finish/Cancel/Back pop
   back to Person Detail. No CameraX, ML Kit, FaceNet, AI, Room, repositories,
   or dependency changes — placeholder flow only.
+- **Milestone 2 — Task 2.1A (done):** Camera Infrastructure. CameraX 1.6.1
+  (core, camera2, lifecycle, view) added to the version catalog; manifest
+  declares `CAMERA` permission + `android.hardware.camera.any`. New
+  `CameraController` interface (permission, availability, `bindPreview`,
+  `unbind`) with `CameraControllerImpl` (`@Singleton`, the only class touching
+  CameraX) bound via `di/CameraModule`. `CameraPreviewScreen` renders
+  `PreviewView` across `PermissionRequired` / `LoadingCamera` /
+  `CameraPreview` / `CameraUnavailable`, with a runtime permission launcher
+  and lifecycle-aware binding. No ML Kit, image analysis, capture, or wizard
+  navigation. See `docs/camera_architecture.md`.
 - **Milestone 1 (future):** `core/util` fill-in; onboarding flow; Settings
   persistence (DataStore); wire repositories into feature ViewModels/use cases.
 - **Milestone 2 (future):** `domain/usecase` fill-in; real engine
   implementations (FaceNet / Vosk / Gemma) swapped in behind the `core/ai`
-  contracts; recognition workflows.
+  contracts; recognition workflows; wizard-to-camera navigation (Task 2.1B).
 - **Milestone 3+ (future):** CameraX capture, ML Kit / FaceNet recognition,
   Vosk conversation, Gemma local AI, Reminders via WorkManager/AlarmManager,
   emergency features, wearable pairing.

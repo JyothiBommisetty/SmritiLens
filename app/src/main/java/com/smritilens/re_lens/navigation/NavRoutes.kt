@@ -24,6 +24,12 @@ data object RegisterPersonRoute
 data class EditPersonRoute(val personId: String)
 
 @Serializable
+data class FaceRegistrationWizardRoute(
+    val personId: String,
+    val personName: String
+)
+
+@Serializable
 data object CameraRoute
 
 @Serializable

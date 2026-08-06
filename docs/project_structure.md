@@ -78,6 +78,8 @@ com.smritilens.re_lens
 │   ├── home/                 # Patient dashboard (Task 1.1, sample data only)
 │   ├── people/               # People management (Task 1.2, sample data only):
 │   │                         #   list, detail, register, edit
+│   ├── faceRegistration/     # Face registration wizard (Task 1.3, placeholder flow):
+│   │                         #   capture steps + preview
 │   ├── camera/               # Placeholder screen
 │   ├── conversation/         # Placeholder screen
 │   ├── memory/               # Placeholder screen
@@ -146,7 +148,8 @@ feature/<name>/
 | splash       | `SplashRoute`   | 2 s delay → Home (ViewModel is wired)   |
 | onboarding   | `OnboardingRoute`| Placeholder, back to Home              |
 | home         | `HomeRoute`     | Patient dashboard: greeting, orientation, positive memory, next reminder, quick actions, today's memories, emergency (sample data) |
-| people       | `PeopleRoute` / `PersonDetailRoute(personId)` / `RegisterPersonRoute` / `EditPersonRoute(personId)` | People management: list (cards, FAB), detail (edit/delete), register + edit forms (validation, sample data) |
+| people       | `PeopleRoute` / `PersonDetailRoute(personId)` / `RegisterPersonRoute` / `EditPersonRoute(personId)` | People management: list (cards, FAB), detail (edit/delete/capture faces), register + edit forms (validation, sample data) |
+| faceRegistration | `FaceRegistrationWizardRoute(personId, personName)` | Face registration wizard (Task 1.3): 5 capture steps (Front/Left/Right/Up/Down) then preview; placeholder illustrations, returns to Person Detail |
 | camera       | `CameraRoute`   | Placeholder, back to Home               |
 | conversation | `ConversationRoute`| Placeholder, back to Home             |
 | memory       | `MemoryRoute`   | Placeholder, back to Home               |
@@ -161,20 +164,23 @@ via `composable<Route>` / `navigate(Route)` / `popUpTo<Route>`.
 > Per Milestone 0 scope, placeholder screens render their name only with
 > **no functionality** and no business logic. Only `SplashViewModel`
 > drives navigation (auto-advance). `HomeViewModel` gained real dashboard
-> state (clock loop + hardcoded samples) in Task 1.1, and the people feature
-> gained real screen/state/navigation scaffolding in Task 1.2 — both still
-> hold no business logic. The remaining `@HiltViewModel`s are present as the
+> state (clock loop + hardcoded samples) in Task 1.1, the people feature
+> gained real screen/state/navigation scaffolding in Task 1.2, and the face
+> registration wizard (state machine + preview) landed in Task 1.3 — none
+> hold business logic. The remaining `@HiltViewModel`s are present as the
 > required per-feature skeleton and will be wired to their screens as each
 > feature gains real state in later milestones.
 
 ## Navigation
 
-- `navigation/NavRoutes.kt` — the thirteen `@Serializable` route objects:
-  ten top-level `data object`s plus the people module's `PersonDetailRoute`,
-  `RegisterPersonRoute`, and `EditPersonRoute`.
+- `navigation/NavRoutes.kt` — the fourteen `@Serializable` route objects:
+  ten top-level `data object`s plus `PersonDetailRoute(personId)`,
+  `RegisterPersonRoute`, `EditPersonRoute(personId)`, and
+  `FaceRegistrationWizardRoute(personId, personName)`.
 - `navigation/AppNavHost.kt` — root `NavHost`; start destination is `SplashRoute`.
   Each feature registers its destination(s) via a `NavGraphBuilder` extension;
-  the people extension registers four routes (list, detail, register, edit).
+  the people extension registers four routes (list, detail, register, edit)
+  and the face registration extension registers the wizard route.
 
 ### Launch flow
 
@@ -201,6 +207,22 @@ People ──► PersonDetail(personId) ──► EditPerson(personId)
   (`personId`), falling back to the first sample person.
 - List FAB "Add Person" → `RegisterPerson`; Save on Register/Edit pops back;
   Delete on Detail pops back after confirmation.
+
+### Face registration flow
+
+```
+PersonDetail ──Capture Faces──► FaceRegistrationWizard(personId, personName)
+   ▲                                      │
+   └──────────Finish / Cancel / Back──────┘
+```
+
+- Wizard order: Front → Left → Right → Up → Down → Preview → Finish.
+  `FaceRegistrationViewModel` owns the step state machine
+  (`FaceRegistrationUiState.Capture` / `.Preview`, `FaceCaptureStep`,
+  `CaptureProgress`); Next advances, Back reverts (at step 1 it exits), Skip
+  is disabled, Retake restarts at Front.
+- Finish, Cancel, and top-bar Back all pop back to Person Detail. Illustrations
+  are placeholders — no CameraX / ML Kit / AI is involved.
 
 ## Shared UI (`core/ui`)
 
@@ -233,6 +255,14 @@ Design system (Task 1.0) — see `docs/design_system.md` for the full reference
   `CaptureFacesSection`, profile placeholder, detail rows) compose the design
   system; `Person` + `SAMPLE_PEOPLE` (hardcoded) back all four screens. No
   repository, Room, AI, or camera code.
+- `feature/faceRegistration` (Task 1.3) — the Face Registration wizard.
+  `FaceRegistrationWizardScreen` switches between `CaptureStep` (per-angle
+  UI: required angle, illustration placeholder, instruction, segmented
+  `CaptureProgressIndicator`, Next/Back, disabled Skip) and
+  `FaceRegistrationPreview` (five placeholder thumbnails with "Captured"
+  status, Retake/Finish/Cancel). Driven by `FaceRegistrationViewModel`
+  (hardcoded step state machine) — no CameraX, ML Kit, AI, Room, or
+  repositories.
 
 ## Dependency Injection
 
@@ -241,7 +271,8 @@ Design system (Task 1.0) — see `docs/design_system.md` for the full reference
 - Manifest: `<application android:name=".MemoryAssistantApplication" .../>`
 - Every feature ships a `@HiltViewModel` (`hiltViewModel()` ready). Wired
   today: `SplashViewModel` (auto-advance), `HomeViewModel` (dashboard clock +
-  samples), and the four people ViewModels (list, detail, register, edit).
+  samples), the four people ViewModels (list, detail, register, edit), and
+  `FaceRegistrationViewModel` (wizard step machine).
 - `di/DatabaseModule` — Hilt `SingletonComponent` module providing the singleton
   `MemoryAssistantDatabase`, all seven DAOs, and `@Binds` bindings from each
   `data/repository/*Impl` to its `domain/repository` interface.
@@ -289,6 +320,11 @@ version catalog is off-limits.
   `SAMPLE_PEOPLE`. Only `AppScaffold` gained an optional `floatingActionButton`
   slot; `NavRoutes.kt` / `AppNavHost.kt` were extended for the three new
   people routes.
+- Task 1.3 added **no** dependencies and no CameraX / ML Kit / FaceNet / AI /
+  Room / repository code: the face registration wizard is a placeholder user
+  flow (illustration placeholders, hardcoded step state machine). New
+  `feature/faceRegistration` package; Person Detail's "Capture Faces" button
+  now launches the wizard via `FaceRegistrationWizardRoute`.
 - No TODOs, no fake implementations, no commented-out code. Placeholder AI
   engines throw `UnsupportedOperationException("Not implemented yet.")`.
 - `domain/usecase` and `core/util` remain reserved empty packages via
@@ -322,14 +358,24 @@ version catalog is off-limits.
   AI, business logic, or navigation changes.
 - **Milestone 1 — Task 1.2 (done):** People Management module. Four screens
   (People List with `PersonCard`s + "Add Person" FAB, Person Detail with
-  profile placeholder / details / Edit / Delete / disabled Capture Faces,
-  Register + Edit person forms with validation and prefilled sample data) and
-  four `@HiltViewModel`s exposing `PeopleUiState`, `PersonDetailUiState`,
+  profile placeholder / details / Edit / Delete / Capture Faces, Register +
+  Edit person forms with validation and prefilled sample data) and four
+  `@HiltViewModel`s exposing `PeopleUiState`, `PersonDetailUiState`,
   `RegisterPersonUiState`, `EditPersonUiState`. Navigation added for
   `PersonDetailRoute(personId)`, `RegisterPersonRoute`, `EditPersonRoute`
   (detail/edit read `personId` from `SavedStateHandle`). `AppScaffold`
   gained an optional `floatingActionButton` slot. No repositories, Room, AI,
   camera, or business logic — hardcoded `SAMPLE_PEOPLE` only.
+- **Milestone 1 — Task 1.3 (done):** Face Registration wizard. New
+  `feature/faceRegistration` module with `FaceRegistrationWizardScreen`
+  hosting `CaptureStep` (Front → Left → Right → Up → Down; required angle,
+  illustration placeholder, instructions, segmented `CaptureProgressIndicator`,
+  Next/Back, disabled Skip) and `FaceRegistrationPreview` (five placeholder
+  thumbnails with "Captured" badges, Retake/Finish/Cancel). `FaceRegistrationUiState`
+  (`Capture` / `Preview`), `FaceCaptureStep`, and `CaptureProgress` back a
+  hardcoded `FaceRegistrationViewModel` state machine; Finish/Cancel/Back pop
+  back to Person Detail. No CameraX, ML Kit, FaceNet, AI, Room, repositories,
+  or dependency changes — placeholder flow only.
 - **Milestone 1 (future):** `core/util` fill-in; onboarding flow; Settings
   persistence (DataStore); wire repositories into feature ViewModels/use cases.
 - **Milestone 2 (future):** `domain/usecase` fill-in; real engine

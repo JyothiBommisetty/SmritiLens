@@ -26,7 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.smritilens.re_lens.core.ui.components.AppScaffold
@@ -46,7 +45,8 @@ import com.smritilens.re_lens.core.ui.theme.cardBody
 fun PersonDetailScreen(
     onBack: () -> Unit,
     onEdit: (String) -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onCaptureFaces: (String, String) -> Unit
 ) {
     val viewModel: PersonDetailViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsState()
@@ -78,18 +78,9 @@ fun PersonDetailScreen(
                 )
                 SecondaryButton(
                     text = "Capture Faces",
-                    onClick = {},
-                    enabled = false,
+                    onClick = { onCaptureFaces(person.id, person.name) },
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(modifier = Modifier.height(Spacing.XS))
-                Text(
-                    text = "Available after camera module is implemented.",
-                    style = MaterialTheme.typography.cardBody(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.Normal
-                )
-                Spacer(modifier = Modifier.height(Spacing.SM))
                 DangerButton(
                     text = "Delete",
                     onClick = { showDeleteDialog = true },

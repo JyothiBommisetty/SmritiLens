@@ -7,6 +7,7 @@ import androidx.navigation.compose.NavHost
 import com.smritilens.re_lens.feature.camera.cameraDestination
 import com.smritilens.re_lens.feature.conversation.conversationDestination
 import com.smritilens.re_lens.feature.emergency.emergencyDestination
+import com.smritilens.re_lens.feature.faceRegistration.faceRegistrationDestination
 import com.smritilens.re_lens.feature.home.homeDestination
 import com.smritilens.re_lens.feature.memory.memoryDestination
 import com.smritilens.re_lens.feature.onboarding.onboardingDestination
@@ -56,7 +57,19 @@ fun AppNavHost(
                 navController.navigate(EditPersonRoute(personId = personId))
             },
             onDeletePerson = { navController.popBackStack() },
-            onFormCompleted = { navController.popBackStack() }
+            onFormCompleted = { navController.popBackStack() },
+            onCaptureFaces = { personId, personName ->
+                navController.navigate(
+                    FaceRegistrationWizardRoute(
+                        personId = personId,
+                        personName = personName
+                    )
+                )
+            }
+        )
+        faceRegistrationDestination(
+            onBack = { navController.popBackStack() },
+            onFinish = { navController.popBackStack() }
         )
         cameraDestination(
             onBack = { navController.popBackStack() }

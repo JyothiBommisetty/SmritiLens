@@ -45,6 +45,9 @@ Design principles:
 | `Dimensions.LoadingIndicatorSize` | 48.dp | Progress indicator       |
 | `Dimensions.EmergencyButtonHeight` | 64.dp | Emergency button height |
 | `Dimensions.ProfileAvatarSize`    | 72.dp | Person profile placeholder |
+| `Dimensions.IllustrationPlaceholderSize` | 200.dp | Face registration angle illustration |
+| `Dimensions.ThumbnailSize`        | 72.dp | Preview thumbnails |
+| `Dimensions.ProgressIndicatorHeight` | 8.dp | Segmented progress segments |
 | `Dimensions.CardContentPadding`   | 16.dp | Standard card inset      |
 | `Dimensions.MaxContentWidth`      | 560.dp | Content width cap        |
 | `Dimensions.DialogMaxWidth`       | 400.dp | Dialog width cap         |

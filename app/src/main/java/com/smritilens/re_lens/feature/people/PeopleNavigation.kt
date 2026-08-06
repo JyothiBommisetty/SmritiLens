@@ -13,7 +13,8 @@ fun NavGraphBuilder.peopleDestination(
     onAddPerson: () -> Unit,
     onEditPerson: (String) -> Unit,
     onDeletePerson: () -> Unit,
-    onFormCompleted: () -> Unit
+    onFormCompleted: () -> Unit,
+    onCaptureFaces: (String, String) -> Unit
 ) {
     composable<PeopleRoute> {
         PeopleScreen(
@@ -26,7 +27,8 @@ fun NavGraphBuilder.peopleDestination(
         PersonDetailScreen(
             onBack = onBack,
             onEdit = onEditPerson,
-            onDelete = onDeletePerson
+            onDelete = onDeletePerson,
+            onCaptureFaces = onCaptureFaces
         )
     }
     composable<RegisterPersonRoute> {

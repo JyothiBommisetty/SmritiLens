@@ -1,0 +1,43 @@
+package com.smritilens.re_lens.feature.faceRegistration
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.hilt.navigation.compose.hiltViewModel
+
+@Composable
+fun FaceRegistrationWizardScreen(
+    onBack: () -> Unit,
+    onFinish: () -> Unit
+) {
+    val viewModel: FaceRegistrationViewModel = hiltViewModel()
+    val uiState by viewModel.uiState.collectAsState()
+
+    when (val state = uiState) {
+        is FaceRegistrationUiState.Capture -> CaptureStep(
+            personName = state.personName,
+            step = state.currentStep,
+            stepNumber = state.stepNumber,
+            totalSteps = state.totalSteps,
+            progress = state.progress,
+            onExit = onBack,
+            onBack = {
+                if (state.stepNumber == 1) {
+                    onBack()
+                } else {
+                    viewModel.onBack()
+                }
+            },
+            onNext = viewModel::onNext
+        )
+
+        is FaceRegistrationUiState.Preview -> FaceRegistrationPreview(
+            personName = state.personName,
+            capturedSteps = state.capturedSteps,
+            progress = state.progress,
+            onRetake = viewModel::onRetake,
+            onFinish = onFinish,
+            onCancel = onBack
+        )
+    }
+}

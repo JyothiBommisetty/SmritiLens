@@ -4,6 +4,7 @@
 > Milestone 0 — Task 0.3 (AI Abstraction Layer)
 > Milestone 2 — Task 2.4 (FaceNet Embedding Pipeline)
 > Milestone 2 — Task 2.5 (Speech Recognition Pipeline)
+> Milestone 2 — Task 3.1 (Local LLM Summarization Pipeline)
 
 This document describes the abstraction layer that defines **what** the app
 needs from AI without committing to **how** it is implemented. Every AI
@@ -261,6 +262,58 @@ other layer imports `org.vosk.*`.
   not surfaced)
 - Wiring to audio capture, the UI, or repositories
 - Additional languages beyond the bundled model's
+
+## Local LLM Summarization Pipeline (Task 3.1)
+
+Task 3.1 implements the on-device **Gemma** summarization pipeline via MediaPipe
+`LlmInference` (tasks-genai). Like Tasks 2.4 and 2.5 it is engine-only and
+independent: it does **not** connect to the UI, repositories, or workflows yet,
+and it never fabricates a summary — a missing model always surfaces a typed
+error via `OperationResult`.
+
+### New components
+
+- **`GemmaModelLoader`** (`core/ai/impl`) — resolves and owns the Gemma
+  `.gguf` model. It checks (1) a runtime model at `filesDir/{INTERNAL_MODEL_FILE}`
+  (`gemma_model.gguf`) or (2) a bundled model under
+  `assets/{MODEL_ASSET_FILE}` (`gemma_model.gguf`), copying the asset out to
+  internal storage on first use. Exposes `llmOrNull(): LlmInference?` (`null`
+  when absent), `isModelAvailable()`, and `close()`. A corrupt/invalid model
+  throws `ModelLoadError`.
+- **`GemmaSummarizationEngine`** (`core/ai/impl`) — `@Singleton`
+  implementation of `SummarizationEngine.summarize(transcript):
+  OperationResult<ConversationSummary>` on `Dispatchers.Default`. Builds a JSON
+  prompt, calls `LlmInference.generateResponse(prompt)`, and parses the real
+  model output into `ConversationSummary(summary, keyPoints, keywords)`. A
+  missing model maps to `ModelNotAvailableError`; an empty transcript or a
+  non-parseable/unparseable model response maps to a generic
+  `OperationResult.Error`.
+
+### Typed model-missing behavior
+
+When no Gemma model is present, the pipeline returns:
+
+```
+OperationResult.Error(
+    message = "Gemma model is not available. Add a model to assets/gemma_model.gguf.",
+    cause = ModelNotAvailableError("Missing Gemma model.")
+)
+```
+
+### Dependency
+
+`com.google.mediapipe:tasks-genai:0.10.27` was added to the version catalog and
+`app/build.gradle.kts`. The concrete 0.10.27 API is used (`LlmInference` +
+nested `LlmInferenceOptions` builder with `setModelPath`/`setMaxTokens`/
+`setMaxTopK`). MediaPipe artifacts stay isolated to `core/ai/impl` — no other
+layer imports `com.google.mediapipe.tasks.genai.*`.
+
+### Deliberately out of scope (next task)
+
+- Wiring summarization to the UI, repositories, or workflows
+- Keyword extraction (`KeywordExtractionEngine`) and reminder extraction
+  (`ReminderEngine`) — these build on the same LLM in a later task
+- Async/streaming generation, chat/turn history, or vision/audio inputs
 
 ## Verification
 

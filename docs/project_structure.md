@@ -49,10 +49,11 @@ com.smritilens.re_lens
 │   │   ├── contracts/        # Engine interfaces (face, speech, ...)
 │   │   ├── models/           # Immutable AI I/O data classes
 │   │   ├── exceptions/       # Sealed AIError hierarchy
-│   │   ├── impl/             # Task 2.4/2.5: real engine pipelines
+│   │   ├── impl/             # Task 2.4/2.5/3.1: real engine pipelines
 │   │   │                     #   2.4 FaceNet: FaceModelLoader, FacePreprocessor,
 │   │   │                     #     FaceEmbeddingGenerator, TFLiteFaceEmbeddingEngine
 │   │   │                     #   2.5 Vosk: SpeechModelLoader, VoskSpeechRecognitionEngine
+│   │   │                     #   3.1 Gemma: GemmaModelLoader, GemmaSummarizationEngine
 │   │   │                     #   shared: ModelLoadError
 │   │   └── placeholder/      # Throwing placeholder engines (no impl)
 │   ├── common/               # Constants, OperationResult<T>
@@ -419,6 +420,14 @@ only (`NewerVersionAvailable`, `GradleDependency`, `AndroidGradlePluginVersion`,
   `org.vosk.Recognizer` transcription on `Dispatchers.Default` (never
   fabricates), `SpeechTranscript` result. Bound via `di/AiModule`. No audio
   capture, UI, repository access, or fake transcripts.
+- Task 3.1 added `com.google.mediapipe:tasks-genai:0.10.27` (approved): the
+  Gemma local-LLM pipeline. `SummarizationEngine` + `GemmaSummarizationEngine`
+  (interface + impl), `GemmaModelLoader` (resolves a model from
+  `filesDir/gemma_model.gguf` or `assets/gemma_model.gguf`, returns
+  `null`/typed `ModelNotAvailableError` when absent), real
+  `LlmInference.generateResponse` inference on `Dispatchers.Default` (never
+  fabricates), parsed `ConversationSummary` result. Bound via `di/AiModule`.
+  No UI, repository access, keyword/reminder extraction, or fake summaries.
 - No TODOs, no fake implementations, no commented-out code. Placeholder AI
   engines throw `UnsupportedOperationException("Not implemented yet.")`.
 - `domain/usecase` and `core/util` remain reserved empty packages via
@@ -520,11 +529,20 @@ only (`NewerVersionAvailable`, `GradleDependency`, `AndroidGradlePluginVersion`,
   `di/AiModule` binding. Real `org.vosk.Recognizer` transcription only — never
   fabricated. No audio capture, UI, repositories, or Room.
   See `docs/ai_architecture.md`.
+- **Milestone 2 — Task 3.1 (done):** Gemma local-LLM summarization pipeline.
+  Added `com.google.mediapipe:tasks-genai:0.10.27`. `SummarizationEngine`
+  contract + `GemmaSummarizationEngine` impl, `GemmaModelLoader` (resolves a
+  `.gguf` model from `filesDir/gemma_model.gguf` or `assets/gemma_model.gguf`,
+  `null` when absent), `ModelNotAvailableError` for a missing model, parsed
+  `ConversationSummary` result. `di/AiModule` binding. Real
+  `LlmInference.generateResponse` inference only — never fabricated. No UI,
+  repositories, Room, keyword/reminder extraction.
+  See `docs/ai_architecture.md`.
 - **Milestone 1 (future):** `core/util` fill-in; onboarding flow; Settings
   persistence (DataStore); wire repositories into feature ViewModels/use cases.
 - **Milestone 2 (future):** `domain/usecase` fill-in; embedding-matching /
-  recognition on top of the Task 2.4 pipeline; Gemma engine behind the
-  `core/ai` contracts; recognition workflows.
+  recognition on top of the Task 2.4 pipeline; keyword/reminder extraction on
+  top of the Task 3.1 LLM; recognition workflows.
 - **Milestone 3+ (future):** FaceNet recognition completion, Vosk
   conversation, Gemma local AI, Reminders via WorkManager/AlarmManager,
   emergency features, wearable pairing.

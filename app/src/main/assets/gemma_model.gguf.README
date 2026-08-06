@@ -1,0 +1,9 @@
+Place the Gemma model file named `gemma_model.gguf` in this directory.
+
+When present, `GemmaModelLoader` loads it into a MediaPipe `LlmInference` task
+and `GemmaSummarizationEngine` produces a real summary. When absent, the
+summarization pipeline returns a typed `ModelNotAvailableError` instead of
+crashing or fabricating data.
+
+The model must be a `.gguf` file compatible with MediaPipe LlmInference
+(tasks-genai, e.g. a Gemma 2B/7B GGUF quantized build).

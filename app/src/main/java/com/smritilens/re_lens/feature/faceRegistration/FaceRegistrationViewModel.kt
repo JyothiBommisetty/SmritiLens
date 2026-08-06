@@ -2,45 +2,73 @@ package com.smritilens.re_lens.feature.faceRegistration
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.smritilens.re_lens.core.model.CaptureAngle
+import com.smritilens.re_lens.domain.repository.FaceCaptureRepository
+import com.smritilens.re_lens.domain.repository.FaceEmbeddingRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
+/**
+ * Drives the 5-angle face registration wizard.
+ *
+ * The wizard never fakes progress: completion is derived from the embeddings
+ * actually persisted for the person (via [FaceEmbeddingRepository]), so it
+ * survives process death and app restarts. The step pointer only advances past
+ * an angle once that angle's embedding exists, and "Next" is rejected for an
+ * uncaptured angle.
+ */
 @HiltViewModel
 class FaceRegistrationViewModel @Inject constructor(
+    private val faceEmbeddingRepository: FaceEmbeddingRepository,
+    private val faceCaptureRepository: FaceCaptureRepository,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
     private val personId: String = savedStateHandle[KEY_PERSON_ID] ?: ""
     private val personName: String = savedStateHandle[KEY_PERSON_NAME] ?: ""
 
+    private val _completedAngles = MutableStateFlow<Set<CaptureAngle>>(emptySet())
+    val completedAngles: StateFlow<Set<CaptureAngle>> = _completedAngles.asStateFlow()
+
+    private var resumeApplied = false
+
     private val _uiState = MutableStateFlow<FaceRegistrationUiState>(
-        FaceRegistrationUiState.Capture(
-            personId = personId,
-            personName = personName,
-            currentStep = FaceCaptureStep.ALL.first(),
-            stepNumber = 1,
-            totalSteps = FaceCaptureStep.ALL.size,
-            progress = CaptureProgress(
-                completedSteps = 0,
-                totalSteps = FaceCaptureStep.ALL.size
-            )
-        )
+        captureState(step = FaceCaptureStep.ALL.first(), stepNumber = 1, completedCount = 0)
     )
     val uiState: StateFlow<FaceRegistrationUiState> = _uiState.asStateFlow()
+
+    init {
+        faceEmbeddingRepository.observeByPersonId(personId)
+            .onEach { embeddings ->
+                val completed = embeddings.map { it.captureAngle }.toSet()
+                _completedAngles.value = completed
+                resumeToFirstUncaptured(completed)
+            }
+            .launchIn(viewModelScope)
+    }
 
     fun onNext() {
         _uiState.update { state ->
             if (state !is FaceRegistrationUiState.Capture) return@update state
+            if (state.currentStep.toAngle() !in _completedAngles.value) return@update state
+
+            val completedCount = _completedAngles.value.count { angle ->
+                FaceCaptureStep.ALL.any { it.toAngle() == angle }
+            }
             if (state.stepNumber >= state.totalSteps) {
                 FaceRegistrationUiState.Preview(
                     personName = state.personName,
                     capturedSteps = FaceCaptureStep.ALL,
                     progress = CaptureProgress(
-                        completedSteps = state.totalSteps,
+                        completedSteps = completedCount,
                         totalSteps = state.totalSteps
                     )
                 )
@@ -50,7 +78,7 @@ class FaceRegistrationViewModel @Inject constructor(
                     currentStep = FaceCaptureStep.ALL[nextNumber - 1],
                     stepNumber = nextNumber,
                     progress = CaptureProgress(
-                        completedSteps = state.progress.completedSteps + 1,
+                        completedSteps = completedCount,
                         totalSteps = state.totalSteps
                     )
                 )
@@ -68,26 +96,69 @@ class FaceRegistrationViewModel @Inject constructor(
                 currentStep = FaceCaptureStep.ALL[previousNumber - 1],
                 stepNumber = previousNumber,
                 progress = CaptureProgress(
-                    completedSteps = previousNumber - 1,
+                    completedSteps = _completedAngles.value.size,
                     totalSteps = state.totalSteps
                 )
             )
         }
     }
 
+    /**
+     * Wipes every persisted capture + embedding for the person, then restarts
+     * the wizard at the first angle so enrolment can begin again from scratch.
+     */
     fun onRetake() {
-        _uiState.value = FaceRegistrationUiState.Capture(
-            personId = personId,
-            personName = personName,
-            currentStep = FaceCaptureStep.ALL.first(),
+        viewModelScope.launch {
+            faceCaptureRepository.deleteByPersonId(personId)
+            faceEmbeddingRepository.deleteByPersonId(personId)
+        }
+        _uiState.value = captureState(
+            step = FaceCaptureStep.ALL.first(),
             stepNumber = 1,
-            totalSteps = FaceCaptureStep.ALL.size,
-            progress = CaptureProgress(
-                completedSteps = 0,
-                totalSteps = FaceCaptureStep.ALL.size
-            )
+            completedCount = 0
         )
     }
+
+    private fun resumeToFirstUncaptured(completed: Set<CaptureAngle>) {
+        if (resumeApplied) return
+        resumeApplied = true
+        _uiState.update { state ->
+            if (state !is FaceRegistrationUiState.Capture) return@update state
+            val firstUncaptured = FaceCaptureStep.ALL.firstOrNull { it.toAngle() !in completed }
+                ?: return@update state
+            val index = FaceCaptureStep.ALL.indexOf(firstUncaptured)
+            if (index >= 0 && index + 1 != state.stepNumber) {
+                state.copy(
+                    currentStep = firstUncaptured,
+                    stepNumber = index + 1,
+                    progress = CaptureProgress(
+                        completedSteps = completed.size,
+                        totalSteps = state.totalSteps
+                    )
+                )
+            } else {
+                state
+            }
+        }
+    }
+
+    private fun captureState(
+        step: FaceCaptureStep,
+        stepNumber: Int,
+        completedCount: Int
+    ): FaceRegistrationUiState.Capture = FaceRegistrationUiState.Capture(
+        personId = personId,
+        personName = personName,
+        currentStep = step,
+        stepNumber = stepNumber,
+        totalSteps = FaceCaptureStep.ALL.size,
+        progress = CaptureProgress(
+            completedSteps = completedCount,
+            totalSteps = FaceCaptureStep.ALL.size
+        )
+    )
+
+    private fun FaceCaptureStep.toAngle(): CaptureAngle = CaptureAngle.valueOf(name)
 
     private companion object {
         const val KEY_PERSON_NAME = "personName"

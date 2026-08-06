@@ -7,8 +7,12 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.smritilens.re_lens.core.model.CaptureAngle
+import com.smritilens.re_lens.core.ai.contracts.FaceEmbeddingEngine
+import com.smritilens.re_lens.core.common.OperationResult
 import com.smritilens.re_lens.data.local.entity.FaceCaptureEntity
+import com.smritilens.re_lens.data.local.entity.FaceEmbeddingEntity
 import com.smritilens.re_lens.domain.repository.FaceCaptureRepository
+import com.smritilens.re_lens.domain.repository.FaceEmbeddingRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -30,6 +34,8 @@ class CameraViewModel @Inject constructor(
     private val cameraController: CameraController,
     private val faceDetectionEngine: FaceDetectionEngine,
     private val faceCaptureRepository: FaceCaptureRepository,
+    private val faceEmbeddingRepository: FaceEmbeddingRepository,
+    private val faceEmbeddingEngine: FaceEmbeddingEngine,
     @param:ApplicationContext private val context: Context,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
@@ -45,6 +51,12 @@ class CameraViewModel @Inject constructor(
 
     private val _isCapturing = MutableStateFlow(false)
     val isCapturing: StateFlow<Boolean> = _isCapturing.asStateFlow()
+
+    /** One-shot, user-facing capture/rejection message (cleared via [clearError]). */
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+
+    private val validator = FaceCaptureValidator()
 
     private val analyzerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val frameAnalyzer = FrameAnalyzer(
@@ -96,14 +108,14 @@ class CameraViewModel @Inject constructor(
     }
 
     /**
-     * Captures a single photo to the app's private storage and persists a
-     * [FaceCaptureEntity] describing it. [onCaptured] is invoked once the
-     * capture has been saved so the navigation layer can leave the screen.
-     * [onError] is invoked if capture or persistence fails.
+     * Validates the current frame, rejects duplicates and — for an acceptable
+     * capture — persists a [FaceCaptureEntity] and a [FaceEmbeddingEntity] for
+     * the on-screen person + angle. [onCaptured] is invoked once both are saved
+     * so the navigation layer can leave the screen. Rejections and generation
+     * failures are surfaced through [errorMessage] (never a crash).
      */
     fun capturePhoto(onCaptured: () -> Unit, onError: (Throwable) -> Unit) {
         if (_isCapturing.value) return
-        _isCapturing.value = true
         val angle = captureAngle
         val pid = personId
         if (pid.isNullOrBlank() || angle == null) {
@@ -111,25 +123,53 @@ class CameraViewModel @Inject constructor(
             onError(IllegalStateException("A person and capture angle are required to save a photo."))
             return
         }
-        val directory = File(context.filesDir, CAPTURE_DIRECTORY + File.separator + pid)
-        if (!directory.exists() && !directory.mkdirs()) {
-            _isCapturing.value = false
-            onError(IllegalStateException("Could not create the capture directory."))
+
+        val validation = validator.validate(_overlayState.value.detectedFaces)
+        if (validation is CaptureValidationResult.Invalid) {
+            _errorMessage.value = validation.reason.userMessage
             return
         }
-        val fileName = "${angle.name}_${System.currentTimeMillis()}.jpg"
-        val destination = File(directory, fileName)
-        cameraController.captureImage(
-            destination = destination,
-            onSuccess = { file -> persistCapture(pid, angle, file, onCaptured, onError) },
-            onError = { error ->
+
+        _isCapturing.value = true
+        viewModelScope.launch {
+            try {
+                if (faceEmbeddingRepository.getByPersonAndAngle(pid, angle) != null) {
+                    _isCapturing.value = false
+                    _errorMessage.value = DUPLICATE_ANGLE_MESSAGE
+                    return@launch
+                }
+            } catch (e: Exception) {
                 _isCapturing.value = false
-                onError(error)
+                onError(e)
+                return@launch
             }
-        )
+
+            val directory = File(context.filesDir, CAPTURE_DIRECTORY + File.separator + pid)
+            if (!directory.exists() && !directory.mkdirs()) {
+                _isCapturing.value = false
+                _errorMessage.value = "Could not create the capture directory."
+                return@launch
+            }
+            val fileName = "${angle.name}_${System.currentTimeMillis()}.jpg"
+            val destination = File(directory, fileName)
+            cameraController.captureImage(
+                destination = destination,
+                onSuccess = { file -> persistEmbeddedCapture(pid, angle, file, onCaptured, onError) },
+                onError = { error ->
+                    _isCapturing.value = false
+                    onError(error)
+                }
+            )
+        }
     }
 
-    private fun persistCapture(
+    /**
+     * Generates the embedding off the main thread before persisting anything,
+     * so a failed generation never leaves a capture without its embedding (no
+     * orphan rows). Persists the capture first and the embedding second, then
+     * navigates away once both are committed.
+     */
+    private fun persistEmbeddedCapture(
         personId: String,
         angle: CaptureAngle,
         file: File,
@@ -137,24 +177,51 @@ class CameraViewModel @Inject constructor(
         onError: (Throwable) -> Unit
     ) {
         viewModelScope.launch {
-            runCatching {
-                faceCaptureRepository.insert(
-                    FaceCaptureEntity(
-                        captureId = UUID.randomUUID().toString(),
-                        personId = personId,
-                        captureAngle = angle,
-                        imagePath = file.absolutePath,
-                        createdAt = LocalDateTime.now()
-                    )
-                )
-            }.onSuccess {
-                _isCapturing.value = false
-                onCaptured()
-            }.onFailure { error ->
-                _isCapturing.value = false
-                onError(error)
+            when (val result = faceEmbeddingEngine.generateEmbedding(file.absolutePath)) {
+                is OperationResult.Success -> {
+                    try {
+                        val now = LocalDateTime.now()
+                        faceCaptureRepository.insert(
+                            FaceCaptureEntity(
+                                captureId = UUID.randomUUID().toString(),
+                                personId = personId,
+                                captureAngle = angle,
+                                imagePath = file.absolutePath,
+                                createdAt = now
+                            )
+                        )
+                        faceEmbeddingRepository.insert(
+                            FaceEmbeddingEntity(
+                                embeddingId = UUID.randomUUID().toString(),
+                                personId = personId,
+                                embedding = result.data.embedding,
+                                captureAngle = angle,
+                                createdAt = now
+                            )
+                        )
+                        _isCapturing.value = false
+                        onCaptured()
+                    } catch (e: Exception) {
+                        file.delete()
+                        _isCapturing.value = false
+                        onError(e)
+                    }
+                }
+                is OperationResult.Error -> {
+                    file.delete()
+                    _isCapturing.value = false
+                    _errorMessage.value = result.message
+                }
+                OperationResult.Loading -> {
+                    _isCapturing.value = false
+                }
             }
         }
+    }
+
+    /** Clears the last user-facing capture message. */
+    fun clearError() {
+        _errorMessage.value = null
     }
 
     override fun onCleared() {
@@ -167,6 +234,7 @@ class CameraViewModel @Inject constructor(
         const val KEY_PERSON_ID = "personId"
         const val KEY_CAPTURE_ANGLE = "captureAngle"
         const val CAPTURE_DIRECTORY = "face_captures"
+        const val DUPLICATE_ANGLE_MESSAGE = "This angle has already been captured for this person."
 
         private fun restoredCaptureAngle(savedStateHandle: SavedStateHandle): CaptureAngle? {
             val name: String? = savedStateHandle[KEY_CAPTURE_ANGLE]

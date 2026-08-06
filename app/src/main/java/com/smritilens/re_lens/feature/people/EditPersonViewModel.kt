@@ -2,32 +2,41 @@ package com.smritilens.re_lens.feature.people
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.smritilens.re_lens.domain.repository.PersonRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.LocalDateTime
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 @HiltViewModel
 class EditPersonViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle
+    savedStateHandle: SavedStateHandle,
+    private val personRepository: PersonRepository
 ) : ViewModel() {
 
     private val personId: String = savedStateHandle[KEY_PERSON_ID] ?: ""
 
-    private val samplePerson: Person =
-        SAMPLE_PEOPLE.firstOrNull { it.id == personId } ?: SAMPLE_PEOPLE.first()
-
-    private val _uiState = MutableStateFlow(
-        EditPersonUiState(
-            personId = samplePerson.id,
-            name = samplePerson.name,
-            relationship = samplePerson.relationship,
-            notes = samplePerson.notes.orEmpty()
-        )
-    )
+    private val _uiState = MutableStateFlow(EditPersonUiState(personId = personId))
     val uiState: StateFlow<EditPersonUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            personRepository.getPerson(personId)?.let { person ->
+                _uiState.update {
+                    it.copy(
+                        name = person.name,
+                        relationship = person.relationship,
+                        notes = person.notes.orEmpty()
+                    )
+                }
+            }
+        }
+    }
 
     fun onNameChange(value: String) {
         _uiState.update { it.copy(name = value) }
@@ -42,7 +51,28 @@ class EditPersonViewModel @Inject constructor(
     }
 
     fun onSubmit() {
-        _uiState.update { it.copy(isSubmitted = true) }
+        val state = _uiState.value
+        if (!state.isFormValid) {
+            _uiState.update { it.copy(isSubmitted = true) }
+            return
+        }
+        if (state.isSaving) return
+
+        _uiState.update { it.copy(isSaving = true) }
+
+        viewModelScope.launch {
+            personRepository.getPerson(personId)?.let { person ->
+                personRepository.update(
+                    person.copy(
+                        name = state.name.trim(),
+                        relationship = state.relationship.trim(),
+                        notes = state.notes.trim().takeIf { it.isNotBlank() },
+                        updatedAt = LocalDateTime.now()
+                    )
+                )
+            }
+            _uiState.update { it.copy(isSaving = false, isSaved = true) }
+        }
     }
 
     private companion object {

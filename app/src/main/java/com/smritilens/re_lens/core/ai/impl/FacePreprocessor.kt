@@ -5,6 +5,8 @@ import android.graphics.BitmapFactory
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import javax.inject.Inject
+import javax.inject.Singleton
 
 /**
  * Converts an image snapshot into the float tensor expected by the FaceNet
@@ -15,9 +17,10 @@ import java.nio.ByteOrder
  * to a square and scaled. Face cropping/localization is a recognition-stage
  * concern and intentionally kept out of the embedding pipeline for now.
  */
-class FacePreprocessor(
+@Singleton
+class FacePreprocessor @Inject constructor() {
+
     private val inputSize: Int = FaceModelLoader.INPUT_SIZE
-) {
 
     /**
      * Decodes [snapshotPath] and returns its normalized tensor buffer, or

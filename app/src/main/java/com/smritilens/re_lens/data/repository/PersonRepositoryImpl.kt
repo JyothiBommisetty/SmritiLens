@@ -2,6 +2,7 @@ package com.smritilens.re_lens.data.repository
 
 import com.smritilens.re_lens.data.local.dao.PersonDao
 import com.smritilens.re_lens.data.local.entity.PersonEntity
+import com.smritilens.re_lens.data.local.entity.PersonWithFaceCount
 import com.smritilens.re_lens.domain.repository.PersonRepository
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
@@ -11,6 +12,9 @@ class PersonRepositoryImpl @Inject constructor(
 ) : PersonRepository {
 
     override fun observePeople(): Flow<List<PersonEntity>> = personDao.observeAll()
+
+    override fun observePeopleWithFaceCount(): Flow<List<PersonWithFaceCount>> =
+        personDao.observeAllWithFaceCount()
 
     override fun observePerson(personId: String): Flow<PersonEntity?> =
         personDao.observeById(personId)

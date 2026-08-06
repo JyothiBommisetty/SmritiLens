@@ -2,24 +2,52 @@ package com.smritilens.re_lens.feature.people
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.smritilens.re_lens.domain.repository.FaceCaptureRepository
+import com.smritilens.re_lens.domain.repository.PersonRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 @HiltViewModel
 class PersonDetailViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle
+    savedStateHandle: SavedStateHandle,
+    private val personRepository: PersonRepository,
+    private val faceCaptureRepository: FaceCaptureRepository
 ) : ViewModel() {
 
     private val personId: String = savedStateHandle[KEY_PERSON_ID] ?: ""
 
-    private val _uiState = MutableStateFlow(PersonDetailUiState(person = findPerson(personId)))
-    val uiState: StateFlow<PersonDetailUiState> = _uiState.asStateFlow()
+    private val _isDeleted = MutableSharedFlow<Unit>()
+    val isDeleted: MutableSharedFlow<Unit> = _isDeleted
 
-    private fun findPerson(id: String): Person =
-        SAMPLE_PEOPLE.firstOrNull { it.id == id } ?: SAMPLE_PEOPLE.first()
+    val uiState: StateFlow<PersonDetailUiState> = combine(
+        personRepository.observePerson(personId),
+        faceCaptureRepository.observeByPersonId(personId)
+    ) { person, captures ->
+        PersonDetailUiState(
+            person = person?.toPerson(captures.size)
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = PersonDetailUiState(person = null)
+    )
+
+    fun delete() {
+        viewModelScope.launch {
+            personRepository.getPerson(personId)?.let { person ->
+                personRepository.delete(person)
+                _isDeleted.emit(Unit)
+            }
+        }
+    }
 
     private companion object {
         const val KEY_PERSON_ID = "personId"

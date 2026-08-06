@@ -5,7 +5,9 @@ data class EditPersonUiState(
     val name: String = "",
     val relationship: String = "",
     val notes: String = "",
-    val isSubmitted: Boolean = false
+    val isSubmitted: Boolean = false,
+    val isSaving: Boolean = false,
+    val isSaved: Boolean = false
 ) {
     val nameError: Boolean
         get() = isSubmitted && name.isBlank()

@@ -1,11 +1,14 @@
 package com.smritilens.re_lens.domain.repository
 
 import com.smritilens.re_lens.data.local.entity.PersonEntity
+import com.smritilens.re_lens.data.local.entity.PersonWithFaceCount
 import kotlinx.coroutines.flow.Flow
 
 interface PersonRepository {
 
     fun observePeople(): Flow<List<PersonEntity>>
+
+    fun observePeopleWithFaceCount(): Flow<List<PersonWithFaceCount>>
 
     fun observePerson(personId: String): Flow<PersonEntity?>
 

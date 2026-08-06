@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -23,6 +24,12 @@ fun RegisterPersonScreen(
 ) {
     val viewModel: RegisterPersonViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsState()
+
+    LaunchedEffect(uiState.isSaved) {
+        if (uiState.isSaved) {
+            onSave()
+        }
+    }
 
     AppScaffold(title = "Register Person", onBack = onBack) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -46,16 +53,13 @@ fun RegisterPersonScreen(
                 SecondaryButton(
                     text = "Cancel",
                     onClick = onBack,
+                    enabled = !uiState.isSaving,
                     modifier = Modifier.weight(1f)
                 )
                 PrimaryButton(
-                    text = "Save",
-                    onClick = {
-                        viewModel.onSubmit()
-                        if (viewModel.uiState.value.isFormValid) {
-                            onSave()
-                        }
-                    },
+                    text = if (uiState.isSaving) "Saving…" else "Save",
+                    onClick = viewModel::onSubmit,
+                    enabled = !uiState.isSaving,
                     modifier = Modifier.weight(1f)
                 )
             }

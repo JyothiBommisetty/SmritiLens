@@ -2,6 +2,7 @@ package com.smritilens.re_lens.data.repository
 
 import com.smritilens.re_lens.data.local.dao.FaceEmbeddingDao
 import com.smritilens.re_lens.data.local.entity.FaceEmbeddingEntity
+import com.smritilens.re_lens.core.model.CaptureAngle
 import com.smritilens.re_lens.domain.repository.FaceEmbeddingRepository
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
@@ -15,6 +16,11 @@ class FaceEmbeddingRepositoryImpl @Inject constructor(
 
     override suspend fun getById(embeddingId: String): FaceEmbeddingEntity? =
         faceEmbeddingDao.getById(embeddingId)
+
+    override suspend fun getByPersonAndAngle(
+        personId: String,
+        captureAngle: CaptureAngle
+    ): FaceEmbeddingEntity? = faceEmbeddingDao.getByPersonAndAngle(personId, captureAngle)
 
     override suspend fun insert(embedding: FaceEmbeddingEntity): Long =
         faceEmbeddingDao.insert(embedding)

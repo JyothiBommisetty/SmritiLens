@@ -13,6 +13,7 @@ fun FaceRegistrationWizardScreen(
 ) {
     val viewModel: FaceRegistrationViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsState()
+    val completedAngles by viewModel.completedAngles.collectAsState()
 
     when (val state = uiState) {
         is FaceRegistrationUiState.Capture -> CaptureStep(
@@ -21,6 +22,7 @@ fun FaceRegistrationWizardScreen(
             stepNumber = state.stepNumber,
             totalSteps = state.totalSteps,
             progress = state.progress,
+            currentStepCaptured = completedAngles.any { it.name == state.currentStep.name },
             onExit = onBack,
             onBack = {
                 if (state.stepNumber == 1) {

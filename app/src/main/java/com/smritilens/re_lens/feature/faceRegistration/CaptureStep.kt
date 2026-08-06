@@ -38,6 +38,7 @@ fun CaptureStep(
     stepNumber: Int,
     totalSteps: Int,
     progress: CaptureProgress,
+    currentStepCaptured: Boolean,
     onExit: () -> Unit,
     onBack: () -> Unit,
     onNext: () -> Unit,
@@ -85,6 +86,21 @@ fun CaptureStep(
                     color = colors.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
+
+                if (currentStepCaptured) {
+                    Surface(
+                        shape = RoundedCornerShape(CornerRadius.Large),
+                        color = colors.secondaryContainer,
+                        contentColor = colors.onSecondaryContainer
+                    ) {
+                        Text(
+                            text = "This angle is captured. Tap Next to continue.",
+                            style = MaterialTheme.typography.cardBody(),
+                            modifier = Modifier.padding(Spacing.MD),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
             }
 
             Column(
@@ -112,6 +128,7 @@ fun CaptureStep(
                     PrimaryButton(
                         text = if (stepNumber == totalSteps) "Preview" else "Next",
                         onClick = onNext,
+                        enabled = currentStepCaptured,
                         modifier = Modifier.weight(1f)
                     )
                 }

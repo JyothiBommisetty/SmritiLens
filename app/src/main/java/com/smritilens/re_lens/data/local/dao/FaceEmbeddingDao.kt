@@ -5,6 +5,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Update
+import com.smritilens.re_lens.core.model.CaptureAngle
 import com.smritilens.re_lens.data.local.entity.FaceEmbeddingEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -31,4 +32,13 @@ interface FaceEmbeddingDao {
 
     @Query("SELECT * FROM face_embeddings WHERE embeddingId = :embeddingId")
     suspend fun getById(embeddingId: String): FaceEmbeddingEntity?
+
+    @Query(
+        "SELECT * FROM face_embeddings WHERE personId = :personId " +
+            "AND captureAngle = :captureAngle LIMIT 1"
+    )
+    suspend fun getByPersonAndAngle(
+        personId: String,
+        captureAngle: CaptureAngle
+    ): FaceEmbeddingEntity?
 }

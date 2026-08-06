@@ -1,0 +1,9 @@
+Place the FaceNet model file named `face_embedding.tflite` in this directory.
+
+When present, `FaceModelLoader` loads it and `FaceEmbeddingGenerator` produces
+real embeddings. When absent, the embedding pipeline returns a typed
+`ModelNotAvailableError` instead of crashing or fabricating data.
+
+Expected tensor layout (MobileNet-style FaceNet):
+- Input  : [1, 160, 160, 3] float, RGB normalized to [-1, 1]
+- Output : [1, 512] float (the face embedding)

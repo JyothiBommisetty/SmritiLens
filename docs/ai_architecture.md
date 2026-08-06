@@ -2,6 +2,7 @@
 
 > AI-Powered Wearable Memory Assistance System
 > Milestone 0 — Task 0.3 (AI Abstraction Layer)
+> Milestone 2 — Task 2.4 (FaceNet Embedding Pipeline)
 
 This document describes the abstraction layer that defines **what** the app
 needs from AI without committing to **how** it is implemented. Every AI
@@ -152,6 +153,64 @@ Real implementations are expected to:
 
 No changes to the existing Room entities, DAOs, repositories, navigation,
 theme, or Gradle configuration are required to implement any of the above.
+
+## FaceNet Embedding Pipeline (Task 2.4)
+
+Task 2.4 establishes the **embedding pipeline only** — the production
+architecture that will later power enrolment and recognition. It deliberately
+does **not** implement recognition, matching, cosine similarity, or Room
+access.
+
+### New components (`core/ai/impl/`)
+
+- **`FaceEmbeddingEngine`** (interface, `core/ai/contracts`) —
+  `generateEmbedding(snapshotPath): OperationResult<FaceEmbeddingResult>`.
+  Distinct from `FaceRecognitionEngine`: embeddings are the foundation;
+  recognition builds on them in a later task.
+- **`FaceEmbeddingResult`** (model, `core/ai/models`) — `snapshotPath`,
+  `embedding: FloatArray`, `modelName`, `embeddingDimension`, `generatedAt`.
+  Only ever produced by real model inference — never fabricated.
+- **`TFLiteFaceEmbeddingEngine`** — `@Singleton` implementation of
+  `FaceEmbeddingEngine`; runs inference on `Dispatchers.Default` (off the main
+  thread) and delegates to `FaceEmbeddingGenerator`.
+- **`FaceModelLoader`** — loads `face_embedding.tflite` from `assets` into an
+  `org.tensorflow.lite.Interpreter` (lazy, once, thread-safe). Returns `null`
+  when the asset is absent; a corrupt model throws `ModelLoadError`.
+- **`FacePreprocessor`** — decodes the snapshot, center-crops to a square,
+  scales to `160×160`, and builds a `[1, 160, 160, 3]` float tensor normalized
+  to `[-1, 1]` (standard FaceNet preprocessing).
+- **`FaceEmbeddingGenerator`** — orchestrates load → preprocess → run,
+  returning a typed result. A missing model maps to
+  `ModelNotAvailableError`; undecodable snapshots and inference failures map
+  to generic `OperationResult.Error`.
+
+### Typed model-missing behavior
+
+When `face_embedding.tflite` is not bundled (it is an optional asset, not part
+of the repo), the pipeline returns:
+
+```
+OperationResult.Error(
+    message = "FaceNet model is not available. Add face_embedding.tflite to assets.",
+    cause = ModelNotAvailableError("Missing model asset face_embedding.tflite.")
+)
+```
+
+`ModelNotAvailableError` is a new subtype of `AIError` in
+`core/ai/exceptions`. No crash, no fake embedding.
+
+### Dependency
+
+`org.tensorflow:tensorflow-lite:2.16.1` was added to the version catalog and
+`app/build.gradle.kts` (approved). TensorFlow Lite artifacts stay isolated to
+`core/ai/impl` — no other layer imports `org.tensorflow.*`.
+
+### Deliberately out of scope (next task)
+
+- Cosine similarity / embedding matching
+- Recognition (`FaceRecognitionEngine.recognize`) and enrolment
+- Room/repository access
+- Face cropping from detection results (whole snapshot is used for now)
 
 ## Verification
 

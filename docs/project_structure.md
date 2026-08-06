@@ -18,6 +18,7 @@ RElens (SmritiLens) Android application.
 | DI                   | Hilt 2.59.2 + KSP 2.3.6                                      |
 | Serialization        | kotlinx-serialization 1.9.0 (plugin 2.2.10) — approved add   |
 | Persistence          | Room 2.8.4 (runtime, ktx, KSP compiler) — approved add       |
+| On-device ML         | ML Kit face-detection 16.1.7 (Task 2.2) · TensorFlow Lite 2.16.1 (Task 2.4) — approved adds |
 | minSdk / targetSdk   | 26 / 36                                                      |
 | compileSdk           | 37                                                           |
 
@@ -48,6 +49,9 @@ com.smritilens.re_lens
 │   │   ├── contracts/        # Engine interfaces (face, speech, ...)
 │   │   ├── models/           # Immutable AI I/O data classes
 │   │   ├── exceptions/       # Sealed AIError hierarchy
+│   │   ├── impl/             # Task 2.4: FaceNet embedding pipeline
+│   │   │                     #   FaceModelLoader, FacePreprocessor,
+│   │   │                     #   FaceEmbeddingGenerator, TFLiteFaceEmbeddingEngine
 │   │   └── placeholder/      # Throwing placeholder engines (no impl)
 │   ├── common/               # Constants, OperationResult<T>
 │   ├── model/                # Shared enums (status, source, angles, ...)
@@ -394,6 +398,14 @@ only (`NewerVersionAvailable`, `GradleDependency`, `AndroidGradlePluginVersion`,
   `FaceCaptureEntity` (Room v2, `MIGRATION_1_2`, `FaceCaptureDao` +
   `FaceCaptureRepositoryImpl`) — Room stays behind the repository. No FaceNet,
   recognition, Firebase, video, or business logic. No existing versions changed.
+- Task 2.4 added **only** `org.tensorflow:tensorflow-lite:2.16.1` (approved):
+  the FaceNet embedding pipeline. `FaceEmbeddingEngine` +
+  `TFLiteFaceEmbeddingEngine` (interface + impl), `FaceModelLoader`
+  (loads `face_embedding.tflite` from assets, returns `null`/typed
+  `ModelNotAvailableError` when absent), `FacePreprocessor` (`[1,160,160,3]`
+  tensor, `[-1,1]`), `FaceEmbeddingGenerator` (real inference only — never
+  fabricates), `FaceEmbeddingResult` model. Bound via `di/AiModule`. No
+  recognition, cosine similarity, Room/repository access, or fake embeddings.
 - No TODOs, no fake implementations, no commented-out code. Placeholder AI
   engines throw `UnsupportedOperationException("Not implemented yet.")`.
 - `domain/usecase` and `core/util` remain reserved empty packages via
@@ -478,12 +490,20 @@ only (`NewerVersionAvailable`, `GradleDependency`, `AndroidGradlePluginVersion`,
   `FaceCaptureRepository`/`FaceCaptureRepositoryImpl`) and then returns to the
   wizard. `CameraRoute` now carries `personId` + `captureAngle`. No FaceNet,
   recognition, Firebase, or business logic. See `docs/camera_architecture.md`.
+- **Milestone 2 — Task 2.4 (done):** FaceNet embedding pipeline. Added
+  `org.tensorflow:tensorflow-lite:2.16.1`. New `core/ai/impl` package:
+  `FaceModelLoader` (loads `face_embedding.tflite` from assets), `FacePreprocessor`
+  (`[1,160,160,3]` tensor, `[-1,1]`), `FaceEmbeddingGenerator` (real inference),
+  `TFLiteFaceEmbeddingEngine` (implements new `FaceEmbeddingEngine` contract),
+  `FaceEmbeddingResult` model; `ModelNotAvailableError` subtype; `di/AiModule`
+  binding. Missing model → typed `OperationResult.Error`, never a crash or fake
+  embedding. No recognition, matching, cosine similarity, Room, or repositories.
+  See `docs/ai_architecture.md`.
 - **Milestone 1 (future):** `core/util` fill-in; onboarding flow; Settings
   persistence (DataStore); wire repositories into feature ViewModels/use cases.
-- **Milestone 2 (future):** `domain/usecase` fill-in; real engine
-  implementations (FaceNet / Vosk / Gemma) swapped in behind the `core/ai`
-  contracts; recognition workflows. FaceNet will consume the `face_captures`
-  JPEGs Task 2.3 saves.
+- **Milestone 2 (future):** `domain/usecase` fill-in; embedding-matching /
+  recognition on top of the Task 2.4 pipeline; Vosk and Gemma engines swapped
+  in behind the `core/ai` contracts; recognition workflows.
 - **Milestone 3+ (future):** FaceNet recognition completion, Vosk
   conversation, Gemma local AI, Reminders via WorkManager/AlarmManager,
   emergency features, wearable pairing.

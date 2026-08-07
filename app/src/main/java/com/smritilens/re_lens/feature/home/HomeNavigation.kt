@@ -7,7 +7,7 @@ import com.smritilens.re_lens.navigation.HomeRoute
 fun NavGraphBuilder.homeDestination(
     onNavigateToOnboarding: () -> Unit,
     onNavigateToPeople: () -> Unit,
-    onNavigateToCamera: () -> Unit,
+    onNavigateToRecognition: () -> Unit,
     onNavigateToConversation: () -> Unit,
     onNavigateToMemory: () -> Unit,
     onNavigateToReminders: () -> Unit,
@@ -18,7 +18,7 @@ fun NavGraphBuilder.homeDestination(
         HomeScreen(
             onNavigateToOnboarding = onNavigateToOnboarding,
             onNavigateToPeople = onNavigateToPeople,
-            onNavigateToCamera = onNavigateToCamera,
+            onNavigateToRecognition = onNavigateToRecognition,
             onNavigateToConversation = onNavigateToConversation,
             onNavigateToMemory = onNavigateToMemory,
             onNavigateToReminders = onNavigateToReminders,

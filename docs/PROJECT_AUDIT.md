@@ -1,7 +1,8 @@
 # SmritiLens (RElens) — Project Audit
 
-> **Audit type:** Current state only — no code, Gradle, or dependency changes are proposed here.
-> **Scope:** All statements are based on the current source of the `app` module at HEAD `7874c7b`. Items that are not implemented are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `cdcff1d` ("Task 1.4/2.6: People Room CRUD + face registration pipeline") **plus uncommitted recognition-feature work** in the working tree. Items that are not implemented are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` and `lintDebug` all pass; lint reports version-update notices only, no errors.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
 ---
@@ -13,37 +14,39 @@ loss recognize people, replay positive moments, and stay connected to a
 caregiver, using **on-device AI** (face recognition, speech-to-text,
 summarization).
 
-Today the product is at an **early integration stage.** The *skeletons* of a
-Clean Architecture are real and unusually well-scaffolded: type-safe
-Navigation-Compose routing, a Hilt DI graph, a Room database (v2, 8 tables,
-schema exported + migration), a reusable Compose design system, and a
-contract-first `core/ai` layer. Three *real* on-device AI pipelines are
-implemented and verified against their model APIs:
+Since the previous audit the **core enrolment slice is now real and
+Room-backed**: people CRUD, the 5-angle face-registration wizard, and the camera
+capture → validate → dedupe → embedding → persist pipeline all flow through
+`domain/repository` into the Room database, and a **real `FaceRecognitionEngine`
+implementation plus a "Who Is This?" recognition screen** have been added.
 
-- **FaceNet embedding** (TensorFlow Lite interpreter) — `core/ai/impl`
-- **Vosk speech-to-text** (16 kHz mono PCM + optional WAV header strip) — `core/ai/impl`
-- **Gemma summarization** (MediaPipe `LlmInference`) — `core/ai/impl`
+The tree now **compiles**, every implemented feature is reachable through
+navigation, and the recognition feature is fully wired. Remaining gaps are
+capability gaps, not build/reachability gaps:
 
-However, the working product layer is **thin and mostly placeholder**:
-
-- 6 of the 14 destinations are literal one-line stubs (`"X Screen"`).
-- Home dashboard and People screens render, but are driven by **hardcoded sample data**, not Room.
-- **Most of the real AI engines are NOT wired into any screen or ViewModel** — they exist but are unconsumed.
-- **Neither of the four core product flows (conversation, recognition, memory, caregiver sync) is fully E2E complete.**
-
-The result: a *spine* that is architecturally sound but a *body* that is largely
-unbuilt. Effort so far has been front-loaded into infrastructure (persistence,
-AI contracts/engines, design system, DI) rather than into end-to-end feature
-completion. This is the central finding of the audit.
+- **6 of the 15 destinations are still literal one-line stubs**
+  (`Text("X Screen")`) — they are unimplemented by design.
+- **Home still renders hardcoded sample data** (`SAMPLE_POSITIVE_MEMORY`,
+  `SAMPLE_NEXT_REMINDER`, `SAMPLE_TODAYS_MEMORIES`), not Room.
+- **Vosk (STT) and Gemma (summarization) engines are real but still consumed
+  nowhere.** `KeywordExtractionEngine`, `MemorySearchEngine`, `ReminderEngine`
+  and `SyncEngine` are contract-only (no impl, no Dagger binding).
+- **Orphaned image files** are not cleaned on person deletion / wizard retake /
+  recognition snapshots; a `FileStorageManager` abstraction now exists as the
+  single future owner of the file lifecycle but has **not yet been migrated**
+  into the features.
+- **No tests** beyond the two stock examples.
 
 **Top 3 risks:**
-1. **Unconsumed AI + data layer** — the highest-value code (embeddings, STT,
-   LLM, Room DAOs) is not reachable from the UI, so none of it ships today.
-2. **Sample-data screens presented as real** — Home and People look functional,
-   but nothing persisted; this can be mistaken for a complete feature.
-3. **Security posture** — `allowBackup="true"` with backup rules and no
-   `INTERNET` permission mean personal data (photos, embeddings, conversation
-   summaries, caregiver pairing) is backed up wholesale today.
+1. **Orphaned AI + data** — STT/LLM engines and 4 of 8 tables are still
+   unreachable from any screen; the highest-value code is still not shipped.
+2. **Unimplemented product flows** — conversation, memory, reminders,
+   caregiver/sync, and the caregiver review of unknown people are absent, and
+   Home shows fabricated data.
+3. **Security posture** — `allowBackup="true"` with an **empty** backup-rule
+   set (no exclusions) backs up face photos, embeddings, unknown-person
+   snapshots and the plaintext DB; there is no `INTERNET` permission, which is
+   the one mitigating factor.
 
 ---
 
@@ -54,37 +57,41 @@ Single-module `app` with a conventional Clean Architecture layout.
 | Directory | Responsibility | Notes |
 | --------- | -------------- | ----- |
 | `<root>` / `MainActivity.kt`, `MemoryAssistantApp.kt`, `MemoryAssistantApplication.kt` | Edge-to-edge app entry, theme, NavHost, `@HiltAndroidApp` | Minimal; Splash is start destination |
-| `navigation/` | `AppNavHost`, `NavRoutes` (type-safe `@Serializable` routes) | All 14 feature routes registered |
+| `navigation/` | `AppNavHost`, `NavRoutes` (type-safe `@Serializable` routes) | All 15 feature routes registered |
 | `feature/splash` | Splash → Home after 2 s (`Constants.SPLASH_DURATION_MS`) | Real timer state machine |
-| `feature/onboarding` | Onboarding | **Placeholder** |
-| `feature/home` | Dashboard, clock loop, sample data | UI real, data **sample** |
-| `feature/people` | People list / detail / register / edit | UI real, data **sample** |
-| `feature/faceRegistration` | Face-capture wizard state machine | Real state machine; **no DB writes** |
-| `feature/camera` | CameraX preview, ML Kit detection, capture | **Most complete feature** |
-| `feature/conversation` | Conversation capture & UI | **Placeholder** |
-| `feature/memory` | Memory search & UI | **Placeholder** |
-| `feature/reminders` | Reminders UI | **Placeholder** |
-| `feature/emergency` | Emergency UI | **Placeholder** |
-| `feature/settings` | Settings/pairing UI | **Placeholder** |
+| `feature/onboarding` | Onboarding | **Placeholder** (stub) |
+| `feature/home` | Dashboard, clock loop, sample data | UI real, data **sample**; People/Reminders/Settings/Onboarding have no on-screen entry |
+| `feature/people` | People list / detail / register / edit / delete | **Room-backed** — reachable from Home "Family & Friends" |
+| `feature/faceRegistration` | 5-angle wizard state machine | **Real + DB-derived completion**, resume, retake |
+| `feature/camera` | CameraX preview, ML Kit detection, validation, capture, embedding persist | **Most complete feature** |
+| `feature/recognition` | "Who Is This?" camera + recognition screen | **Real, compiles, reachable** from Home |
+| `feature/conversation` | Conversation capture & UI | **Placeholder** (stub) |
+| `feature/memory` | Memory search & UI | **Placeholder** (stub) |
+| `feature/reminders` | Reminders UI | **Placeholder** (stub) |
+| `feature/emergency` | Emergency UI | **Placeholder** (stub) |
+| `feature/settings` | Settings/pairing UI | **Placeholder** (stub) |
 | `core/ai/contracts` | `FaceEmbeddingEngine`, `FaceRecognitionEngine`, `SpeechRecognitionEngine`, `SummarizationEngine`, `KeywordExtractionEngine`, `MemorySearchEngine`, `ReminderEngine`, `SyncEngine` | Contracts only |
-| `core/ai/impl` | Real TFLite / Vosk / Gemma pipelines + model loaders | Real, **unconsumed** |
-| `core/ai/placeholder` | `Placeholder*` engines throwing `UnsupportedOperationException` | **Stubs** |
+| `core/ai/impl` | Real TFLite / Vosk / Gemma / FaceNet-recognition pipelines + model loaders | Real; STT/LLM **unconsumed** |
+| `core/storage` | `FileStorageManager` — single owner of user-media file lifecycle | New abstraction; **not yet migrated** into features |
 | `core/ai/models`, `core/ai/exceptions` | AI result/error DTOs | Typed error hierarchy |
 | `core/common` | `OperationResult`, `Constants` | Utility |
 | `core/model` | Shared enums: `CaptureAngle`, `SourceType`, `ReminderStatus`, `CaregiverStatus`, `PatientResponse`, `RepeatRule` | — |
 | `core/ui/components` | `AppScaffold`, buttons, cards, `LoadingIndicator`, `EmptyState`, dialogs | Design system |
 | `core/ui/theme` | Color, Type, Spacing, Elevation, Corner, Size, Animation, Accessibility, `TypographyExtensions` | Design system |
-| `data/local/entity` | 8 Room entities | v2 |
+| `data/local/entity` | 8 Room entities + `PersonWithFaceCount` projection | v2 |
 | `data/local/dao` | 8 DAOs | — |
 | `data/local/converter` | `FloatArrayConverter`, `LocalDateTimeConverter`, `StringListConverter` | — |
 | `data/local/database` | `MemoryAssistantDatabase` (v2) | `memory_assistant.db` |
+| `data/local/storage` | `FileStorageManagerImpl` (`@Singleton`) | Backs `core/storage` abstraction |
 | `data/repository` | 8 repository impls | — |
 | `domain/repository` | 8 repository interfaces | — |
-| `di` | `AiModule`, `CameraModule`, `DatabaseModule` | Hilt wiring |
+| `di` | `AiModule`, `CameraModule`, `DatabaseModule`, `StorageModule` | Hilt wiring |
 
-**Unused-path risk:** the `data/*` + `domain/*` layers and most of `core/ai` are
-fully written but **never referenced by any `feature/*` file** (see Feature
-Audit).
+**Still-unused path:** `feature/*` does not touch `MemoryRepository`,
+`ReminderRepository`, `PairConfigRepository`, or `QuestionLogRepository`; the
+`memories`, `reminders`, `pair_configs`, and `question_logs` tables have no read
+or write path from any screen. `UnknownPersonRepository` is written by the
+recognition engine but never read by any screen.
 
 ---
 
@@ -92,27 +99,29 @@ Audit).
 
 Status rubric: **Not Started** (absent / throws), **Skeleton** (structure but no
 behavior), **Partial** (works but incomplete / sample data / unconsumed),
-**Complete** (fully wired, persisted, usable).
+**Complete** (fully wired, persisted, usable), **Broken** (present in source but
+does not compile).
 
 | # | Feature | Status | Why (evidence) |
 | - | ------- | ------ | -------------- |
 | 1 | **Splash / App entry** | **Partial** | `SplashViewModel` delays 2 s → `NavigateToHome`; `AppNavHost` pops to Home. Works. But no session/onboarding gate — goes straight Home. |
-| 2 | **Onboarding** | **Not Started** | `OnboardingScreen` = `Text("Onboarding Screen")`; `OnboardingViewModel` has an empty `Ready` state. No content. |
-| 3 | **Patient dashboard (Home)** | **Partial** | Real dashboard UI (clock loop, greeting, orientation, memory cards, quick actions). **All data is `SAMPLE_POSITIVE_MEMORY` / `SAMPLE_NEXT_REMINDER` / `SAMPLE_TODAYS_MEMORIES` hardcoded in `HomeViewModel`. No Room read. no edit. Add/Remove not backed.** |
-| 4 | **People management** | **Partial** | Real list/detail/register/edit/delete UI + validation. **Everything is `SAMPLE_PEOPLE` in `Person.kt`; `PeopleViewModel`, `PersonDetailViewModel`, `RegisterPersonViewModel`, `EditPersonViewModel` never touch `PersonRepository` or Room. Nothing persisted.** |
-| 5 | **Face registration wizard** | **Partial** | Real state machine (steps Capture/Preview, back/next/retake) in `FaceRegistrationUiState.kt` + `FaceRegistrationViewModel`. **Does not write any `PersonEntity`, `FaceCaptureEntity` or `FaceEmbeddingEntity`.** Progress is derived from step counters, not persisted capture records; steps map to the `FaceCaptureStep` enum (FRONT/LEFT/RIGHT/UP/DOWN). |
-| 6 | **Camera capture + face detect** | **Complete (solo)** | Most complete. CameraX preview bind, ML Kit `FaceDetector` (FAST + ALL landmarks), head-pose Euler angles, bounding boxes, permission gate, `STRATEGY_KEEP_ONLY_LATEST`, `Mutex`-serialized per-frame detect, `ImageProxy` always closed. Real photo → file → `FaceCaptureEntity` insert via `FaceCaptureRepository`. **This is the only screen that persists real data.** |
-| 7 | **Face embedding / recognition** | **Partial (AI) / Not-wired** | `TFLiteFaceEmbeddingEngine` (FaceNet 512-dim) yields `FaceEmbeddingResult`. **`FaceRecognitionEngine` (`recognize`) only exists as `PlaceholderFaceRecognitionEngine`, throwing `UnsupportedOperationException`; recognition is NOT wired to the camera screen; embeddings are NOT inserted into Room by any ViewModel.** |
-| 8 | **Conversation** | **Not Started (UI) / Partial (AI)** | `ConversationScreen` = stub; `ConversationViewModel` = `Ready`. **Vosk `SpeechRecognitionEngine` (impl) exists but consumed nowhere; Gemma `SummarizationEngine` exists but consumed nowhere.** |
-| 9 | **Memory management & search** | **Not Started (consumer)** | `MemoryScreen` = stub. `MemorySearchEngine` only `PlaceholderMemorySearchEngine` (throws). `MemoryRepository` unused. |
-| 10 | **Reminders** | **Not Started** | `RemindersScreen` = stub; `RemindersViewModel` = `Ready`. AI `ReminderEngine` contract exists but **no impl** (only contract). |
+| 2 | **Onboarding** | **Not Started** | `OnboardingScreen` = `Text("Onboarding Screen")`; `OnboardingViewModel` holds an empty `Ready` state. No content. Also **no UI entry point** (route registered, Home has no button). |
+| 3 | **Patient dashboard (Home)** | **Partial** | Real dashboard UI (clock loop, greeting, orientation, memory cards, quick actions). **All data is `SAMPLE_POSITIVE_MEMORY` / `SAMPLE_NEXT_REMINDER` / `SAMPLE_TODAYS_MEMORIES` hardcoded in `HomeViewModel`; no Room read.** Quick actions cover Recognition, Conversation, Memory, Emergency and now **People ("Family & Friends")** — Reminders/Settings/Onboarding still have no entry point. |
+| 4 | **People management** | **Complete** | **Now fully Room-backed and reachable.** `PeopleViewModel` maps `observePeopleWithFaceCount()` (real SQL `LEFT JOIN` aggregation — the "registered angles" count is real). `RegisterPersonViewModel.insert()` writes a real `PersonEntity`; `EditPersonViewModel` loads + `update()`s; `PersonDetailViewModel` combines `observePerson` + `observeByPersonId` and `delete()`s (FK CASCADE cleans `face_captures`/`face_embeddings` rows). Reachable from Home via the "Family & Friends" quick action. |
+| 5 | **Face registration wizard** | **Complete** | Real state machine (Capture/Preview, back/next/retake) in `FaceRegistrationUiState` + `FaceRegistrationViewModel`. **Completion is derived from persisted embeddings** (`observeByPersonId`), survives process death (`resumeToFirstUncaptured`), "Next" is gated on the current angle being captured (`CaptureStep.currentStepCaptured`), and `onRetake` deletes the person's captures + embeddings then restarts at FRONT. Progress no longer fake. |
+| 6 | **Camera capture + face detect** | **Complete** | CameraX preview bind, ML Kit `FaceDetector` (FAST + all landmarks), head-pose Euler angles, bounding boxes, permission gate, `STRATEGY_KEEP_ONLY_LATEST`, `Mutex`-serialized per-frame detect, `ImageProxy` always closed. **Capture pipeline:** `FaceCaptureValidator` (no/multiple/too-small face, excessive rotation, missing landmarks) → dedupe via `getByPersonAndAngle` → real photo → `FaceEmbeddingEngine` inference **before** persisting → inserts `FaceCaptureEntity` + `FaceEmbeddingEntity` → `onCaptured`. Rejections surfaced via `errorMessage` snackbar. Image file deleted on embedding failure. **Exception path in `capturePhoto` is swallowed** by `onError = { }` in `CameraPreviewScreen.kt:98`. |
+| 7 | **Face embedding / recognition** | **Complete** | Real `TFLiteFaceEmbeddingEngine` (FaceNet 512-dim, `Dispatchers.Default`) and a **real `FaceRecognitionEngineImpl`** (cosine similarity, injectable threshold 0.75, persists `UnknownPersonEntity`) plus a full `RecognitionViewModel` + `RecognitionScreen` + route. **Compiles and is reachable** from Home "Who Is This?". DI is correct: the threshold is supplied by `AiModule` via a `@Named("faceMatchThreshold")` provider — the earlier bare `Float` constructor parameter made Hilt fail. |
+| 8 | **Conversation** | **Not Started (UI) / Partial (AI)** | `ConversationScreen` = stub; `ConversationViewModel` = `Ready`. **Vosk `SpeechRecognitionEngine` (real impl) and Gemma `SummarizationEngine` (real impl) are bound in `AiModule` but called nowhere.** |
+| 9 | **Memory management & search** | **Not Started** | `MemoryScreen` = stub. `MemorySearchEngine` is contract-only (no impl, no Dagger binding). `MemoryRepository` unused. |
+| 10 | **Reminders** | **Not Started** | `RemindersScreen` = stub; `RemindersViewModel` = `Ready`. `ReminderEngine` is contract-only (no impl). No UI entry point. |
 | 11 | **Emergency** | **Not Started** | `EmergencyScreen` = stub; `EmergencyViewModel` = `Ready`. No count/action. |
-| 12 | **Settings / caregiver pairing** | **Not Started** | `SettingsScreen` = stub. `PairConfigRepository` + `PairConfigEntity` exist but unconsumed. `SyncEngine` contract only (no impl). |
-| 13 | **Unknown-person + caregiver review + sync** | **Not Started** | `QuestionLogDao`, `UnknownPersonDao`, `PairConfigDao` exist but unused. `SyncEngine` = contract only. |
+| 12 | **Settings / caregiver pairing** | **Not Started** | `SettingsScreen` = stub. `PairConfigRepository` + `PairConfigEntity` unconsumed. `SyncEngine` contract only. No UI entry point. |
+| 13 | **Unknown-person + caregiver review + sync** | **Partial (write only)** | `UnknownPersonEntity` is **written** by `FaceRecognitionEngineImpl.persistUnknown()` (UNREVIEWED, empty context keywords, no summary) during recognition when no known match is found. **No read path, no caregiver review UI, no sync.** |
 
-**Completeness note (brutal accuracy):** The 3 real AI engines + Room are
-technically "implemented" but are **unconsumed. Until a ViewModel calls them and
-a user can exercise the flow on device, they do not count as shipped features.**
+**Completeness note (brutal accuracy):** People, the registration wizard, the
+camera/embedding pipeline and the recognition flow are genuinely E2E, persisted
+and reachable. The 3 real AI engines other than face are bound but still
+unconsumed, and Home still shows fake data.
 
 ---
 
@@ -120,29 +129,46 @@ a user can exercise the flow on device, they do not count as shipped features.**
 
 ### 4.1 Schema
 
-| Table | Entity | PK | FKs / indexes | Consumes by a screen? |
+| Table | Entity | PK | FKs / indexes | Consumed by a screen? |
 | ----- | ------ | -- | ------------- | --------------------- |
-| `people` | `PersonEntity` | `personId` | — | ✗ no screen writes/reads |
-| `face_embeddings` | `FaceEmbeddingEntity` | `embeddingId` | `personId → people ON DELETE CASCADE` idx | ✗ |
-| `face_captures` | `FaceCaptureEntity` | `captureId` | `personId → people CASCADE` idx | ✓ Camera writes (INSERT only) |
+| `people` | `PersonEntity` | `personId` | — | ✓ People list/detail/register/edit (read+write); written by FaceRegistration/Camera indirectly |
+| `face_embeddings` | `FaceEmbeddingEntity` | `embeddingId` | `personId → people ON DELETE CASCADE` idx | ✓ Camera writes; wizard + recognition read (`getAll`, `observeByPersonId`, `getByPersonAndAngle`) |
+| `face_captures` | `FaceCaptureEntity` | `captureId` | `personId → people CASCADE` idx | ✓ Camera writes; wizard/detail read (`observeByPersonId`, count via JOIN) |
 | `memories` | `MemoryEntity` | `memoryId` | `personId → people CASCADE` idx | ✗ |
 | `reminders` | `ReminderEntity` | `reminderId` | — | ✗ |
-| `unknown_people` | `UnknownPersonEntity` | `unknownPersonId` | — | ✗ |
+| `unknown_people` | `UnknownPersonEntity` | `unknownPersonId` | — | ✗ write-only (engine persists during recognition; no read path) |
 | `question_logs` | `QuestionLogEntity` | `questionId` | `matchedMemoryId → memories SET_NULL` idx | ✗ |
 | `pair_configs` | `PairConfigEntity` | `pairToken` | — | ✗ |
 
 ### 4.2 Schema design quality
-- ✅ **Versioned** at v2 with `exportSchema = true`.
-- ✅ **Explicit migration**: `MIGRATION_1_2` (`CREATE TABLE face_captures`, index) registered via `Room.databaseBuilder().addMigrations`.
-- ✅ **Schema artifacts committed**: `app/schemas/1.json`, `2.json`.
-- ✅ **Type converters**: `LocalDateTime` (ISO_LOCAL_DATE_TIME), `FloatArray`↔`ByteArray` (big-endian 4-byte floats), `List<String>` (kotlinx JSON). All used.
+- ✅ **Versioned** at v2 with `exportSchema = true`; schema artifacts committed
+  (`app/schemas/1.json`, `2.json`).
+- ✅ **Explicit migration**: `MIGRATION_1_2` creates `face_captures` + its
+  `personId` index — this **is complete** because v1 already contained
+  `face_embeddings` (verified in `1.json`), so v2's only delta is `face_captures`.
+- ✅ **Type converters**: `LocalDateTime` (ISO_LOCAL_DATE_TIME), `FloatArray`↔
+  `ByteArray` (big-endian 4-byte floats), `List<String>` (kotlinx JSON). All used.
 - ✅ **FKs with sensible referential actions** (CASCADE / SET_NULL).
 - ⚠️ **Weaknesses:**
-  - **7 of 8 tables are write-unreachable** — writes persist `face_captures` only.
-  - `FloatArray` stored as a raw `ByteArray` blob — fine for fixed-size (512) embeddings, but no vector index; recognition lookup will be an O(n) scan over all `face_embeddings`.
-  - No DB-level privacy: embeddings, memories, and summaries stored **plaintext** inside a **backup-enabled** app (`allowBackup=true`, no backup rules exclusions).
-  - No journal/record of `updatedAt` on `ReminderEntity`; reminders have no `scheduledAt` vs `reminderTime` distinction (single `reminderTime`).
-  - `PersonEntity.highestConfidenceScore`/`isApprovedByCaregiver` exist but nothing updates them.
+  - **4 of 8 tables are still write- and read-unreachable** (`memories`,
+    `reminders`, `question_logs`, `pair_configs`); `unknown_people` is
+    write-only.
+  - **Orphaned image files**: deleting a person or retaking the wizard removes
+    the DB rows (FK CASCADE / explicit deletes) but **nothing deletes the
+    `.jpg` files** under `filesDir/face_captures/{personId}`; recognition
+    snapshots under `filesDir/recognition_captures` also accumulate forever.
+  - `FloatArray` stored as a raw `ByteArray` blob — no vector index;
+    recognition is an **O(n) full scan** of all `face_embeddings` per query.
+  - No DB-level privacy: embeddings, memories, and summaries stored
+    **plaintext** inside a **backup-enabled** app with **empty backup rules**
+    (no exclusions).
+  - `PersonEntity.highestConfidenceScore` is never written by any code; the
+    recognition engine does not update it on match.
+  - `isApprovedByCaregiver` is a Boolean; `PersonMappers.caregiverStatus()`
+    maps it to APPROVED/UNREVIEWED only — **REJECTED is unreachable** from the
+    schema.
+  - `ReminderEntity` has a single `reminderTime`; no `scheduledAt` vs
+    `reminderTime` distinction, no `updatedAt`.
 
 ---
 
@@ -152,32 +178,59 @@ a user can exercise the flow on device, they do not count as shipped features.**
 
 | Engine | Contract method(s) | Implementation today |
 | ------ | ------------------ | -------------------- |
-| `FaceEmbeddingEngine` | `generateEmbedding(snapshotPath)` → `FaceEmbeddingResult` | ✅ `TFLiteFaceEmbeddingEngine` (real) — **unconsumed** |
-| `FaceRecognitionEngine` | `generateEmbedding`, `recognize()` → `RecognitionResult` | ✗ only `PlaceholderFaceRecognitionEngine` (throws) |
+| `FaceEmbeddingEngine` | `generateEmbedding(snapshotPath)` → `FaceEmbeddingResult` | ✅ `TFLiteFaceEmbeddingEngine` (real) — **consumed** by `CameraViewModel` |
+| `FaceRecognitionEngine` | `generateEmbedding`, `recognize()` → `RecognitionResult` | ✅ `FaceRecognitionEngineImpl` (real) — **wired, compiles, reachable** |
 | `SpeechRecognitionEngine` | `recognizeSpeech(audioFilePath)` → `SpeechTranscript` | ✅ `VoskSpeechRecognitionEngine` (real) — **unconsumed** |
 | `SummarizationEngine` | `summarize(transcript)` → `ConversationSummary` | ✅ `GemmaSummarizationEngine` (real) — **unconsumed** |
-| `KeywordExtractionEngine` | `extractKeywords(text)` → `[ExtractedKeyword]` | ✗ only `PlaceholderKeywordExtractionEngine` (throws) |
-| `MemorySearchEngine` | `search(query)` → `[MemorySearchResult]` | ✗ only `PlaceholderMemorySearchEngine` (throws) |
+| `KeywordExtractionEngine` | `extractKeywords(text)` → `[ExtractedKeyword]` | ✗ **no impl** (contract only; placeholder removed) |
+| `MemorySearchEngine` | `search(query)` → `[MemorySearchResult]` | ✗ **no impl** (contract only; placeholder removed) |
 | `ReminderEngine` | `extractReminder(transcript)` → `ReminderResult` | ✗ **no impl at all** (contract only) |
 | `SyncEngine` | `sync` patient/caregiver → `SyncResult` | ✗ **no impl at all** (contract only) |
 
 ### 5.2 Real engines (impl)
-- **FaceNet embedding** (`TFLiteFaceEmbeddingEngine` → `FaceEmbeddingGenerator` → `FacePreprocessor` + `FaceModelLoader`): center-crop→160×160, normalize to [-1,1], run 512-dim FaceNet. Model optional (`face_embedding.tflite` in assets). Returns `ModelNotAvailableError` if missing; **no fabrication.** Runs on `Dispatchers.Default`.
-- **Vosk speech-to-text** (`VoskSpeechRecognitionEngine` + `SpeechModelLoader`): 16 kHz mono PCM, chunked (8 KB), RIFF header strip, `@extractText(finalResult)`; model from `assets/vosk-model-en-us` or `filesDir/vosk-model`. **unconsumed.**
-- **Gemma summarization** (`GemmaSummarizationEngine` + `GemmaModelLoader`): prompt → `LlmInference.generateResponse`, robust JSON extraction (escaped-string-aware brace scanner), `extractJsonObject` + `extractStringArray` regexes. Model `gemma_model.gguf` in assets. **unconsumed.**
+- **FaceNet embedding** (`TFLiteFaceEmbeddingEngine` → `FaceEmbeddingGenerator`
+  → `FacePreprocessor` + `FaceModelLoader`): center-crop → 160×160, normalize to
+  [-1,1], run 512-dim FaceNet. Model optional (`face_embedding.tflite` in
+  assets). Returns `ModelNotAvailableError` if missing; **no fabrication.** Runs
+  on `Dispatchers.Default`. **Consumed** by `CameraViewModel`.
+- **Face recognition** (`FaceRecognitionEngineImpl` + `FaceRecognitionConfig`):
+  query embedding → **single-pass O(n)** cosine-similarity scan over every
+  stored embedding → highest score wins → threshold decision
+  (`DEFAULT_MATCH_THRESHOLD = 0.75f`). At/above → `RecognizedPerson` (resolved
+  through `PersonRepository`); below/empty → persists `UnknownPersonEntity`
+  (UNREVIEWED) and returns `UnknownPerson`. **Robustness:** corrupt rows
+  (wrong length, NaN/Inf, zero norm) skipped per-row; missing person row falls
+  back to unknown; model failure propagates as a typed `ModelNotAvailableError`
+  cause; embeddings never logged. Runs on `Dispatchers.Default`. **The matched
+  embedding is never exposed** — `RecognizedPerson` carries only
+  id/name/relationship/confidence/angle. **Threshold is injected** via
+  `AiModule`'s `@Named("faceMatchThreshold")` provider (Hilt previously failed
+  on the bare `Float` parameter).
+- **Vosk speech-to-text** (`VoskSpeechRecognitionEngine` + `SpeechModelLoader`):
+  16 kHz mono PCM, chunked (8 KB), RIFF header strip, `finalResult`; model from
+  `assets/vosk-model-en-us` or `filesDir/vosk-model`. **unconsumed.**
+- **Gemma summarization** (`GemmaSummarizationEngine` + `GemmaModelLoader`):
+  prompt → `LlmInference.generateResponse`, robust escaped-string-aware JSON
+  extraction. Model `gemma_model.gguf` in assets or `filesDir`. **unconsumed.**
 
 ### 5.3 Strengths
-- Typed error model across the whole AI layer (`AIError`, `ModelNotAvailableError`, `ModelLoadError`, `SpeechRecognitionError`,
-  `SummarizationError`, `RecognitionError`, `SearchError`, `SyncError`).
-- Models are **optional at build time** — engines return typed "missing model" errors instead of crashing or hallucinating.
-- Real model output asserted (no fake summaries/embeddings/transcripts by contract doc). ✅
-- Verified against real vendor APIs (TFLite Interpreter, Vosk, MediaPipe `LlmInference`).
+- Typed error model across the whole AI layer (`AIError`, `ModelNotAvailableError`,
+  `ModelLoadError`, `SpeechRecognitionError`, `SummarizationError`,
+  `RecognitionError`, `SearchError`, `SyncError`).
+- Models are **optional at build time** — engines return typed "missing model"
+  errors instead of crashing or hallucinating; no fake outputs anywhere.
+- Face recognition is a genuine implementation with defensive per-row handling
+  and a configurable threshold, and it satisfies the "never expose embeddings"
+  rule at the UI boundary.
 
 ### 5.4 Weaknesses
-- **Orphan layer:** none of the three real engines is bound into any screen, ViewModel, or use case. `AiModule` binds the interfaces, but the app never calls them.
-- **Recognition is an interface with no implementation** — the core "Who is this?" flow (contract semantics) does not exist beyond generation.
-- **Keyword-extraction, memory-search, reminder-extraction, sync are interface-only or stub** — these four engines are unimplemented.
-- Cross-cutting pattern: real engines + `placeholder` engine coexist, so the "AI complete" impression is misleading.
+- **STT + summarization are orphaned** — both bound in `AiModule` but called by
+  no ViewModel.
+- **`KeywordExtractionEngine`, `MemorySearchEngine`, `ReminderEngine` and
+  `SyncEngine` are interface-only** — no implementations and no Dagger bindings;
+  injecting any of them would fail at runtime.
+- The `impl` set is now the **only** engine set — the throwing `placeholder`
+  engines were removed as dead code.
 
 ---
 
@@ -186,31 +239,39 @@ a user can exercise the flow on device, they do not count as shipped features.**
 ### 6.1 Design system
 - **Real and consistent:** `core/ui/theme` (Color, Type + `cardTitle()`/`cardBody()`
   extension typography, Spacing, Elevation, CornerRadius, Size, AnimationDurations,
-  Accessibility) + `core/ui/components` (AppScaffold/TopBar, buttons `Primary/Secondary/Danger/ExtendedFAB`, cards `MemoryCard`/`ReminderCard`/`PositiveMemoryCard`/`OrientationCard`/`InfoCard`/`CaptureAngleCard`, `EmptyState`, `LoadingIndicator`, `SectionHeader`, `QuickActionButton`, `EmergencyButton`, `ConfirmationDialog`, `LargeClock`, `CaregiverStatusBadge`).
-- **Material 3**, dynamic color + dark theme across the board.
-- **Accessibility:** `Accessibility.kt` tokens exist; text scaling/`contentDescription` reviewed on Home/key screens — **mostly missing** on camera overlay (Canvas boxes have no semantics).
-- **Typography extension functions** used to keep card type styles consistent.
+  Accessibility) + `core/ui/components` (AppScaffold/TopBar, buttons
+  `Primary/Secondary/Danger/ExtendedFAB`, cards, `EmptyState`, `LoadingIndicator`,
+  `SectionHeader`, `QuickActionButton`, `EmergencyButton`, `ConfirmationDialog`,
+  `LargeClock`, `CaregiverStatusBadge`).
+- **Material 3**, dynamic color + dark theme.
+- **Accessibility:** tokens exist; the camera/recognition `Canvas` overlays still
+  have **no semantics** (`contentDescription` per face region missing).
 
 ### 6.2 Actual screens vs skeleton
-- **Realizable & productive:** Home dashboard, CameraPreview (real-time `FaceOverlay` + status panel), People list/detail, PersonForm, FaceRegistration wizard.
-- **Placeholder (`"X Screen"`):** Onboarding, Conversation, Memory, Reminders, Emergency, Settings — **6 of the 14 destinations** are stubs. Registry of real vs stub below:
+- **Realizable & productive:** Home dashboard, CameraPreview (real-time `FaceOverlay`
+  + status panel + error snackbar), People list/detail/form (Room-backed),
+  FaceRegistration wizard (DB-derived), Recognition screen (present, **won't
+  compile**).
+- **Placeholder (`"X Screen"`):** Onboarding, Conversation, Memory, Reminders,
+  Emergency, Settings — **6 of the 15 destinations** are stubs.
 
 | Screen | Real UI | Data-driven | Notes |
 | ---- | ------- | ------------ | ---- |
-| Splash | run to Home | ✓ timer | |
-| Onboarding | ✗ stub | ✗ | |
-| Home | ✓ dashboard | sample |
-| PeopleList | ✓ | sample |
-| PersonDetail | ✓ | sample |
-| RegisterPerson | ✓ | none (Save just asserts) |
-| EditPerson | ✓ | sample |
-| FaceRegistration wizard | ✓ | no write |
-| CameraPreview | ✓ | **real Room write** |
-| Conversation | ✗ stub | ✗ |
-| Memory | ✗ stub | ✗ |
-| Reminders | ✗ stub | ✗ |
-| Emergency | ✗ stub | ✗ |
-| Settings | ✗ stub | ✗ |
+| Splash | ✓ | ✓ timer | |
+| Onboarding | ✗ stub | ✗ | no entry point |
+| Home | ✓ dashboard | **sample** | no Reminders/Settings/Onboarding entry |
+| PeopleList | ✓ | ✓ Room (face-count JOIN) | reachable via Home "Family & Friends" |
+| PersonDetail | ✓ | ✓ Room + capture count | delete cascades DB rows |
+| RegisterPerson | ✓ | ✓ Room insert | |
+| EditPerson | ✓ | ✓ Room load/update | |
+| FaceRegistration wizard | ✓ | ✓ persisted embeddings | retake wipes DB rows |
+| CameraPreview | ✓ | ✓ real Room write | error path swallowed |
+| Recognition | ✓ | ✓ Room + engine | reachable via Home "Who Is This?" |
+| Conversation | ✗ stub | ✗ | |
+| Memory | ✗ stub | ✗ | |
+| Reminders | ✗ stub | ✗ | |
+| Emergency | ✗ stub | ✗ | |
+| Settings | ✗ stub | ✗ | |
 
 ---
 
@@ -229,10 +290,18 @@ a user can exercise the flow on device, they do not count as shipped features.**
 | `feature/settings/SettingsScreen.kt` | `Text("Settings Screen")` |
 
 ### 7.2 Deficiencies
-- No loading/error/empty states on Home dashboard (single `Dashboard` branch; `Loading` is dead because clock loop always emits Dashboard).
-- Camera `onError = { }` swallows capture/detection failures.
-- Face-overlay `Canvas` boxes have no `contentDescription`/accessibility semantics.
-- Register/Edit single global `isSubmitted` flag — no per-field submit state.
+- No loading/error/empty states on Home dashboard (single `Dashboard` branch;
+  `Loading` is dead because the clock loop always emits Dashboard).
+- `CaptureStep.IllustrationPlaceholder` and `FaceRegistrationPreview.PreviewThumbnail`
+  render **labeled placeholder boxes ("Illustration placeholder" / "Image")**, not
+  the actual captured photos.
+- Camera `onError = { }` swallows capture/persist failures
+  (`CameraPreviewScreen.kt:98`), and `FrameAnalyzer`'s `onError = { }` swallows
+  frame-analysis failures (`CameraViewModel.kt:68`).
+- Face-overlay `Canvas` boxes have no `contentDescription`/accessibility semantics
+  (both Camera and Recognition screens).
+- Home quick actions hardcode the 5 visible destinations; Reminders/Settings/
+  Onboarding routes are dead ends.
 
 ---
 
@@ -240,14 +309,15 @@ a user can exercise the flow on device, they do not count as shipped features.**
 
 | Debt | Severity | Where |
 |------|----------|-------|
-| **Sample-data masquerading as real.** `SAMPLE_PEOPLE` + Home sample drives the People/Home feature | High | `feature/people/Person.kt`, `feature/home/HomeViewModel.kt` |
-| **AI layer orphaned** — 3 real engines unbound from any ViewModel | High | `di/AiModule`, `feature/*` |
-| **Recognition, keyword-extraction, memory-search, reminder-extraction, sync: no real impl** (4 are interface/stub only) | High | `core/ai/contracts`, `core/ai/placeholder` |
-| **7/8 tables are write-only** — data layer is wired only for WRITE, no read path | Medium | `data/` |
-| **No tests** beyond the stock 2 | Medium | `src/test`, `src/androidTest` |
-| Dual engine sets (`impl` + `placeholder`) both present increases confusion | Low | `core/ai` |
-| `CameraPreviewScreen` uses `onError = { }` which swallows capture/detection failures | Low | `feature/camera/CameraPreviewScreen.kt` |
-| `PeopleScreen` FAB passes an empty `icon = {}` lambda | Cosmetic | `feature/people/PeopleScreen.kt` |
+| **Orphaned `.jpg` files** on person delete / wizard retake / recognition snapshots (DB rows removed, files never cleaned). `FileStorageManager` abstraction exists but is **not yet migrated** into the feature call sites | High | `PersonDetailViewModel`, `FaceRegistrationViewModel.onRetake`, `RecognitionViewModel`, `core/storage/FileStorageManager.kt` |
+| **Sample data masquerading as real** on Home (`SAMPLE_POSITIVE_MEMORY`/`SAMPLE_NEXT_REMINDER`/`SAMPLE_TODAYS_MEMORIES`) | High | `feature/home/HomeViewModel.kt` |
+| **STT + LLM orphaned** — real Vosk/Gemma engines bound but never called | High | `di/AiModule`, `feature/*` |
+| **4 engine capabilities unimplemented** — keyword-extraction, memory-search, reminder, sync (all contract-only, unbindable) | High | `core/ai/contracts` |
+| **4/8 tables are fully dead** (`memories`, `reminders`, `question_logs`, `pair_configs`) | Medium | `data/` |
+| **No tests** beyond the stock 2 (`ExampleUnitTest`, `ExampleInstrumentedTest`) | Medium | `src/test`, `src/androidTest` |
+| `onError = { }` swallows camera capture + frame-analysis failures | Low | `feature/camera/CameraPreviewScreen.kt:98`, `CameraViewModel.kt:68` |
+| `PeopleScreen` FAB passes an empty `icon = {}` lambda | Cosmetic | `feature/people/PeopleScreen.kt:35` |
+| `CaptureStep` "Skip" button is `enabled = false` dead UI | Cosmetic | `feature/faceRegistration/CaptureStep.kt:115-120` |
 
 ---
 
@@ -255,13 +325,14 @@ a user can exercise the flow on device, they do not count as shipped features.**
 
 | Item | Finding |
 |------|---------|
-| Permissions (manifest) | Only `android.permission.CAMERA`; camera feature declared `required=false`. **No `INTERNET`** → good for data privacy for the wearable/on-device model approach. |
-| `allowBackup` | `android:allowBackup="true"` with backup/`dataExtractionRules` — **no exclusions** for images/face embeddings/memories/pair config. Sensitive on-device data is backed up/restored without encryption, which conflicts with privacy expectations. |
-| Data-at-rest | Room data stored **plaintext** in app-private DB; face images stored as raw `.jpg` in app files dir. No FDE/encryption abstraction. |
-| In-transit | No networking code at all (no HTTP libs) — no attack surface today. |
-| Model assets | Bundled/provided model files live in files/assets; `allowBackup` will include the downloaded model too. |
-| Permission model | Camera only; runtime gate via `ActivityResultContracts.RequestPermission` implemented in `CameraPreviewScreen`. |
-| `PairConfigEntity` (caregiver phone/name) | Not written/used anywhere. When sync is built, must gate access (no auth, no encryption). |
+| Permissions (manifest) | Only `android.permission.CAMERA`; camera declared `required=false`. **No `INTERNET`** → on-device data stays on device. |
+| `allowBackup` | `android:allowBackup="true"`, `dataExtractionRules="@xml/data_extraction_rules"`, `fullBackupContent="@xml/backup_rules"`. Both files are **effectively empty** (`<full-backup-content />`, `<cloud-backup />`) → **no exclusions**: face `.jpg`s, 512-dim embeddings, unknown-person snapshots, the plaintext DB, and any downloaded model (Vosk/Gemma copies land in `filesDir`) are all backed up to the user's Google account. |
+| Data-at-rest | Room data stored **plaintext** in app-private DB; face images stored as raw `.jpg` in `filesDir/face_captures`. No FDE/encryption abstraction. |
+| In-transit | No networking code and no INTERNET permission — no attack surface today. |
+| Model assets | Model files are optional; if placed in `filesDir` (Gemma/Vosk resolution) they are included in backup too. |
+| Permission model | Camera only; runtime gate via `ActivityResultContracts.RequestPermission` (Camera + Recognition screens). |
+| Embedding handling | `FaceRecognitionEngineImpl` never logs embeddings; the ViewModel/UI never receives them (`RecognizedPerson`/`RecognitionUiState` carry no embedding). ✅ |
+| `PairConfigEntity` (caregiver phone/name) | Not written/used anywhere. When sync is built, must gate access (no auth, no encryption today). |
 
 ---
 
@@ -270,12 +341,13 @@ a user can exercise the flow on device, they do not count as shipped features.**
 | Area | Finding |
 |------|---------|
 | Camera preprocessing | `STRATEGY_KEEP_ONLY_LATEST` + `Mutex` serialization: good, prevents backlog. |
-| ML Kit faces | Runs on ML Kit background threads; `suspendCancellable` wraps task — main thread clear. |
+| ML Kit faces | Runs on ML Kit background threads; `suspendCancellable`-style wrap keeps main thread clear. |
 | Image frame closure | `FrameAnalyzer` always closes `ImageProxy` in `finally` and on cancellation — no leak. ✅ |
-| Model size | On-device models are optional at build time so the APK stays small; models load lazily. Startup (`SplashViewModel`) loads nothing heavy. |
-| Embedding inference | `Dispatchers.Default`, blocking `interpreter.run`, one at a time. 5-angle registration → 5 inferences. Acceptable, but unthrottled. |
-| Summarization | Blocking Gemma on `Dispatchers.Default`; heavy but off the main thread. |
-| Home clock loop | `HomeViewModel` `while(true) { delay(60_000) }` — lightweight, and cancelled when the ViewModel is cleared. |
+| Embedding inference | `Dispatchers.Default`, blocking `interpreter.run`, one at a time. 5-angle registration → 5 inferences; each recognition adds 1. Acceptable, but unthrottled. |
+| Recognition matching | `withContext(Dispatchers.Default)`, **single-pass O(n)** over all `face_embeddings`; no vector index (full scan per query). Degrades linearly with gallery size. |
+| Unknown-person persist | One Room insert per unrecognized capture — fine. |
+| Summarization / STT | Blocking Vosk/Gemma on `Dispatchers.Default`; heavy but off the main thread; unconsumed. |
+| Home clock loop | `while(true) { delay(60_000) }` — lightweight, cancelled on ViewModel clear. |
 | Big-picture | AI and DB are the slow parts; not yet end-user-visible. No profiling/benchmarks. |
 
 ---
@@ -284,117 +356,130 @@ a user can exercise the flow on device, they do not count as shipped features.**
 
 | Dimension | Score | Rationale |
 |-----------|:---:|-----------|
-| 1. Clean layering (feature / domain / data / core / di) | **7** | Structure is exemplary; but `feature/people` bypasses `domain/repository` with sample data, so layering exists on paper, not in data flow. |
-| 2. Consistency / conventions | **7** | Consistent naming, KDoc, sealed UI-state, per-feature pattern; but engine placeholders + impls coexist, which adds confusion. | 
-| 3. Persistence / migration maturity | **6** | v2 schema, migrations, converters, schemas exported — strong. But 7/8 tables unused → read paths missing. |
-| 4. AI / on-device ML | **5** | 3 real, typed, no-fabrication engines — competently done. But 5 of 8 capabilities unimplemented (recognition, keyword, search-, reminder-, sync) and the 3 that exist are **unconsumed**. |
-| 5. UI / design system | **6** | Excellent design system + real Home/Camera/People. But >half the screens are stub text. |
-| 6. Test coverage | **1** | Only stock `ExampleUnitTest` (`2+2`) and `ExampleInstrumentedTest` (package name). **No feature/unit/integration tests.** |
-| 7. Security / privacy | **5** | No INTERNET is great; but backup-enabled plaintext DB with no exclusion list. |
-| 8. Performance | **6** | Camera threading + ImageProxy correctness are strong; AI/DB heavy but off-main; no measurements. |
-| 9. Build / reproducibility | **8** | Pinned versions, config-cache on, version catalog, schemas committed, lint clean (0 errors). `.idea/` untracked (not committed). |
+| 1. Clean layering (feature / domain / data / core / di) | **8** | People, camera, registration and recognition now flow through `domain/repository`; recognition engine consumes 3 repositories. Remaining layering gap: Home still bypasses the data layer with samples. |
+| 2. Consistency / conventions | **7** | Consistent naming, KDoc, sealed UI-state, per-feature pattern. The `impl` set is now the only engine set (placeholders removed). |
+| 3. Persistence / migration maturity | **7** | v2 schema, complete `MIGRATION_1_2`, converters, schemas committed, real read/write on people/captures/embeddings + aggregation query. Still 4 dead tables + orphaned files (migration to `FileStorageManager` pending) + O(n) scan. |
+| 4. AI / on-device ML | **7** | Face recognition is a real, defensive implementation wired through the stack, builds and is reachable (injectable threshold). STT/LLM real but unconsumed; 4 capabilities are contract-only (no impl, no binding). |
+| 5. UI / design system | **6** | Excellent design system + real Home/Camera/People/Wizard/Recognition UI. But 6/15 screens are stub text and Home still hides Reminders/Settings/Onboarding. |
+| 6. Test coverage | **1** | Only stock `ExampleUnitTest` (`2+2`) and `ExampleInstrumentedTest` (package name). No feature/unit/integration tests — including none for the new validator, dedupe, engine, or migration. |
+| 7. Security / privacy | **5** | No INTERNET is great; embeddings never logged/exposed. But backup-enabled plaintext DB with **empty** exclusion rules includes face data. |
+| 8. Performance | **7** | Camera threading + ImageProxy correctness strong; embedding/recognition off-main; O(n) recognition scan noted; no measurements. |
+| 9. Build / reproducibility | **8** | Pinned versions, config-cache, version catalog, schemas committed. `assembleDebug`, `testDebugUnitTest` and `lintDebug` all green (lint: version-update notices only, no errors). |
 
-**Overall Architecture Score: 6/10** — strong foundation, weak productization; the gap is wiring.
+**Overall Architecture Score: 6/10** — a stabilization pass closed the
+build/reachability/DI gaps: the tree compiles, People + Recognition are reachable,
+all implemented engines are injectable, and dead placeholders are gone. Still
+dragged down by unconsumed STT/LLM + dead tables, sample-data Home, zero
+meaningful tests, and an open file-lifecycle debt.
 
-> Rationale for the score: The architecture *shape* is genuinely above-average
-> (typed contracts, migration discipline, off-thread AI, real pragmatic
-> design). It is dragged down by: (a) an unconsumed data + AI layer, (b) a
-> project half-real / half-stub, (c) zero meaningful tests.
+> Rationale: The architecture shape remains above-average (typed contracts,
+> migration discipline, off-thread AI, defensive recognition, pragmatic design).
+> It is dragged down by: (a) unconsumed STT/LLM + dead tables, (b) zero meaningful
+> tests, (c) sample-data Home, (d) unimplemented product flows (memory, reminders,
+> caregiver/sync).
 
 ---
 
 ## 12. Recommendations
 
 ### Critical
-1. **Wire the real AI + Room into actual feature flows.** Pick the smallest E2E:
-   Camera capture → embedding → persist (write `face_embeddings`) → "Who is
-   this?" recognition → Unknown → caregiver prompt. This removes the max risk
-   (orphan).
-2. **Replace sample data in People/Home with Room sources.**
-   `PeopleViewModel` should call `PeopleRepository.observePeople()`; `getAll`,
-   `insert`, `update`, `delete` on `people`. Home should derive dashboard from
-   `memories + reminders`, not constants.
-3. **Stand up caregiver pairing / reminders skeleton only when they have
-   real dependencies** (otherwise `pair_configs`, `SyncEngine`, `ReminderEngine`
-   remain dead). Chase out the interface-only → real impl for
-   `ReminderEngine` and `SyncEngine` or remove the contracts until needed.
-4. **Implement recognition properly**: `FaceRecognitionEngine` real impl that
-   compares a query embedding vs `face_embeddings` (L2/cosine), threshold, and
-   writes UnknownPerson when below. This is the product's core promise.
+1. **Verify recognition E2E on device** — register a person across 5 angles, run
+   "Who Is This?" for a known face (expect matched person + confidence + angle)
+   and for a stranger (expect "Unknown person" and a persisted
+   `UnknownPersonEntity`). The pipeline builds and is reachable but has never been
+   exercised on hardware.
+2. **Migrate the file lifecycle to `FileStorageManager`** — deleting a person and
+   wizard "Retake" remove DB rows but leave `.jpg`s in
+   `filesDir/face_captures/{personId}`; `recognition_captures/` snapshots also
+   accumulate. Use the new abstraction (`createCaptureImage`, `createRecognitionImage`,
+   `deleteCapturesFor`, `delete`) at those call sites so files and DB rows stay in
+   sync.
+3. **Give Home real data** — replace the `SAMPLE_*` constants with Room reads, or
+   remove the fabricated dashboard content until the memory/reminder features exist.
 
 ### Important
-- **Add real automated tests** — at least:
-  - `FaceEmbeddingGenerator` (missing model → Error; present → 512-vector).
-  - `FrameAnalyzer` closes `ImageProxy` on success/cancel/error.
-  - `GemmaSummarizationEngine` JSON parsing (nested/escaped strings).
-  - `VoskSpeechRecognitionEngine` RIFF-header strip + 16 kHz mono read.
-  - `MIGRATION_1_2` run against a v1 database.
-  - Room + DAO instrumentation tests for FK cascade behaviour.
-- **Tighten backup** — set `android:allowBackup="false"`, or add a backup-rules
-  exclude list (`face_captures/`, `gemma_model.gguf`, `vosk-model/`,
-  embeddings) so user PII is not uploaded.
-- **Add an error/concurrency strategy** for camera `onError` — surface it to the
-  user instead of `{ }`.
-- **Add accessibility semantics** to the camera `Canvas` overlay
-  (`contentDescription` per face region).
+- **Add real automated tests**, at minimum:
+  - `FaceCaptureValidator` (no/multiple/small/rotated/landmark-less rejections).
+  - `FaceRecognitionEngineImpl` (threshold behavior, corrupt-row skipping, unknown
+    persistence, missing-model propagation) with a fake repository.
+  - `FaceRegistrationViewModel` resume/retake state transitions.
+  - `MIGRATION_1_2` run against a v1 database (verify `face_captures` created, data
+    preserved).
+  - Room + DAO instrumentation tests for FK CASCADE behaviour.
+- **Wire Vosk → Gemma into Conversation**, or explicitly scope them out until the
+  memory feature is built; today they are dead weight with no consumer.
+- **Resolve the 4 engine gaps**: implement or remove the contract-only
+  `KeywordExtractionEngine`, `MemorySearchEngine`, `ReminderEngine` and
+  `SyncEngine` (none are bindable today).
+- **Tighten backup** — set `android:allowBackup="false"`, or add an exclusion list
+  (`face_captures/`, `recognition_captures/`, `gemma_model.gguf`, `vosk-model/`,
+  embeddings, `memory_assistant.db`) so user PII is not uploaded.
+- **Surface camera failures** instead of `onError = { }` for both the frame
+  analyzer and the capture/persist path.
 
 ### Nice to have
-- Build out keyword extraction (`KeywordExtractionEngine`) + memory search
-  (`MemorySearchEngine`) with real implementations.
-- Add an onboarding flow (initially a static few panels + privacy note).
-- Provide explicit model-packaging docs on placing `face_embedding.tflite`,
-  `gemma_model.gguf`, and `vosk-model-en-us` for development builds.
-- Consider a vector index / ANN (e.g. FAISS) for 512-dim embeddings rather than
-  a full table scan.
+- Add accessibility semantics to the camera/recognition `Canvas` overlays
+  (`contentDescription` per face region).
+- Show real photos in the wizard preview instead of "Image" placeholder tiles.
+- Provide explicit model-packaging docs for `face_embedding.tflite`,
+  `gemma_model.gguf`, and `vosk-model-en-us`.
+- Consider a vector index / ANN for the 512-dim embeddings rather than an O(n)
+  full scan as the gallery grows.
 
 ---
 
 ## 13. Suggested Next Milestones
 
-**Milestone 1 (recognition slice) — One true end-to-end slice ("recognize a person → yes/no")**
-- Persist a real `person` on Register. Capture real angles → Camera then writes
-  `face_captures` + runs the embedding (wire `FaceEmbeddingEngine`) → persists
-  `face_embeddings`.
-- Recognition screen ("Who is this?") binds the camera, takes one capture, runs
-  embedding + `FaceRecognitionEngine`.
-- Result: known face → matched `PersonEntity`; no match → `UnknownPerson` +
-  "ask caregiver".
-- Home then reads real people → a real dashboard.
+**Milestone 0 (stabilization) — DONE**
+- Fixed the recognition compile error (`ResultKind.UNKNOWN → ERROR`), the Hilt
+  `Float` threshold binding (`@Named` provider in `AiModule`), and Home→People
+  navigation ("Family & Friends"); removed the throwing placeholder engines and
+  unused UI components; introduced the `FileStorageManager` abstraction.
+  `assembleDebug` / `testDebugUnitTest` / `lintDebug` are all green.
+- **Remaining milestone-0 scope:** on-device pass of People create → 5-angle
+  registration → "Who Is This?" known vs unknown → confirmed `unknown_people`
+  row; migrate file lifecycle to `FileStorageManager`; add the first real tests.
 
-**Milestone 2 — Memory creation**
-- Implement `KeywordExtractionEngine` + `SummarizationEngine` into
-  `Conversation` capture (Vosk→transcript→Gemma summary→keywords) → persist `memories`.
-- Replace sample on Home with Room reads.
+**Milestone 1 — Memory creation**
+- Implement `KeywordExtractionEngine` + consume Vosk→Gemma in `Conversation`
+  (transcript → summary → keywords) → persist `memories`.
+- Replace Home sample data with Room reads (`memories + reminders`).
 
-**Milestone 3 — Operational household & reminders**
+**Milestone 2 — Operational household & reminders**
 - Implement `ReminderEngine`, wire scheduling/notification; `reminders` table
-  read/write from Home.
-- Caregiver pairing (`pair_configs`) + minimal `SyncEngine`.
+  read/write from Home. Caregiver pairing (`pair_configs`) + minimal `SyncEngine`.
 
-**Milestone 4 — Caregiver app / sync + hardening**
-- Full `SyncEngine` (suspended until network is opted in), conflict resolution,
-  caregiver review flow (`caregiverStatus`), plus security hardening (backup
-  rules, encryption-at-rest).
+**Milestone 3 — Caregiver review + hardening**
+- Read path for `unknown_people` + caregiver review flow (`caregiverStatus`,
+  `caregiverLabel`), full `SyncEngine`, conflict resolution, plus security
+  hardening (backup rules, encryption-at-rest, image-file lifecycle).
 
 ---
 
 ## Appendix: git history (evidence of progress)
 
 ```
+cdcff1d Task 1.4/2.6: People Room CRUD + face registration pipeline
+ec62282 Documentation: Project audit with current-state assessment
 7874c7b Documentation: Architecture and system design
-35dbb21 Task 3.1: Gemma local LLM summarization (real, unconsumed)
-965d4eb Task 2.5: Vosk speech recognition pipeline (real, unconsumed)
-34a386e Task 2.4: FaceNet embedding pipeline (real, unconsumed)
-4cc9179 Task 2.3: Real image capture + saving (Room write)
-285a2b4 M2 Task 2.2: ML Kit face detection
-d7c8d19 M2 Task 2.1: Face registration camera workflow
-199d77d M2 Task 2.1: Camera foundation
-0742eb0 M1 Task 1.3: Face registration wizard
-4e4fdc2 M1 Task 1.2: People management module
-9d0d7c8 M1 Task 1.1: Patient dashboard
-4703701 M1: Foundation, persistence, AI contracts and design system
-50e126b Initial Android project with stable dependencies
+35dbb21 Task 3.1: Gemma local LLM summarization pipeline
+965d4eb Task 2.5: Vosk speech recognition pipeline
+34a386e Task 2.4: FaceNet embedding pipeline
+4cc9179 Task 2.3: Real image capture + saving
+285a2b4 Milestone 2 - Task 2.2: ML Kit face detection
+...
 ```
 
-The progression is consistent: infrastructure (persistence, AI, design) was
-completed before E2E features; the natural gap is wiring + recognition + memory.
+Uncommitted in the working tree at audit time: `feature/recognition/*`,
+`core/ai/impl/FaceRecognitionEngineImpl.kt` + `FaceRecognitionConfig.kt`,
+`FaceEmbeddingDao.getAll()` + repository plumbing, `AiModule.bindFaceRecognitionEngine`
++ the `@Named("faceMatchThreshold")` threshold provider, Home→People + Home→Recognition
+navigation, the `FileStorageManager` abstraction (`core/storage`,
+`data/local/storage`, `di/StorageModule`), and removal of the throwing placeholder
+engines and unused UI components. The stabilization pass leaves the tree compiling,
+with all implemented features reachable and DI green.
+
+> Audit methodology note: this audit was regenerated against the stabilized
+> working tree and re-verified with `.\gradlew.bat :app:assembleDebug`,
+> `:app:testDebugUnitTest`, and `:app:lintDebug` (all `BUILD SUCCESSFUL`; lint
+> reports version-update notices only).

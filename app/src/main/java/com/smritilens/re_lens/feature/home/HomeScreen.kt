@@ -31,7 +31,7 @@ import com.smritilens.re_lens.core.ui.theme.greetingText
 fun HomeScreen(
     onNavigateToOnboarding: () -> Unit,
     onNavigateToPeople: () -> Unit,
-    onNavigateToCamera: () -> Unit,
+    onNavigateToRecognition: () -> Unit,
     onNavigateToConversation: () -> Unit,
     onNavigateToMemory: () -> Unit,
     onNavigateToReminders: () -> Unit,
@@ -48,7 +48,8 @@ fun HomeScreen(
 
         is HomeUiState.Dashboard -> DashboardScreen(
             state = state,
-            onNavigateToCamera = onNavigateToCamera,
+            onNavigateToPeople = onNavigateToPeople,
+            onNavigateToRecognition = onNavigateToRecognition,
             onNavigateToConversation = onNavigateToConversation,
             onNavigateToMemory = onNavigateToMemory,
             onNavigateToEmergency = onNavigateToEmergency
@@ -59,7 +60,8 @@ fun HomeScreen(
 @Composable
 private fun DashboardScreen(
     state: HomeUiState.Dashboard,
-    onNavigateToCamera: () -> Unit,
+    onNavigateToPeople: () -> Unit,
+    onNavigateToRecognition: () -> Unit,
     onNavigateToConversation: () -> Unit,
     onNavigateToMemory: () -> Unit,
     onNavigateToEmergency: () -> Unit
@@ -93,9 +95,14 @@ private fun DashboardScreen(
 
                 SectionHeader(title = "Quick actions", subtitle = "What would you like to do?")
                 QuickActionButton(
+                    title = "Family & Friends",
+                    subtitle = "View and manage the people you know",
+                    onClick = onNavigateToPeople
+                )
+                QuickActionButton(
                     title = "Who Is This?",
                     subtitle = "Recognize the person in front of you",
-                    onClick = onNavigateToCamera
+                    onClick = onNavigateToRecognition
                 )
                 QuickActionButton(
                     title = "Start Conversation",

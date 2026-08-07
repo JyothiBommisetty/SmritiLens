@@ -14,6 +14,9 @@ class FaceEmbeddingRepositoryImpl @Inject constructor(
     override fun observeByPersonId(personId: String): Flow<List<FaceEmbeddingEntity>> =
         faceEmbeddingDao.observeByPersonId(personId)
 
+    override suspend fun getAll(): List<FaceEmbeddingEntity> =
+        faceEmbeddingDao.getAll()
+
     override suspend fun getById(embeddingId: String): FaceEmbeddingEntity? =
         faceEmbeddingDao.getById(embeddingId)
 

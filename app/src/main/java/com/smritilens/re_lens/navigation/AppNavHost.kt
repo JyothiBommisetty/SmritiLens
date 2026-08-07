@@ -12,6 +12,7 @@ import com.smritilens.re_lens.feature.home.homeDestination
 import com.smritilens.re_lens.feature.memory.memoryDestination
 import com.smritilens.re_lens.feature.onboarding.onboardingDestination
 import com.smritilens.re_lens.feature.people.peopleDestination
+import com.smritilens.re_lens.feature.recognition.recognitionDestination
 import com.smritilens.re_lens.feature.reminders.remindersDestination
 import com.smritilens.re_lens.feature.settings.settingsDestination
 import com.smritilens.re_lens.feature.splash.splashDestination
@@ -40,7 +41,7 @@ fun AppNavHost(
         homeDestination(
             onNavigateToOnboarding = { navController.navigate(OnboardingRoute) },
             onNavigateToPeople = { navController.navigate(PeopleRoute) },
-            onNavigateToCamera = { navController.navigate(CameraRoute()) },
+            onNavigateToRecognition = { navController.navigate(RecognitionRoute) },
             onNavigateToConversation = { navController.navigate(ConversationRoute) },
             onNavigateToMemory = { navController.navigate(MemoryRoute) },
             onNavigateToReminders = { navController.navigate(RemindersRoute) },
@@ -82,6 +83,9 @@ fun AppNavHost(
         cameraDestination(
             onBack = { navController.popBackStack() },
             onCaptured = { navController.popBackStack() }
+        )
+        recognitionDestination(
+            onBack = { navController.popBackStack() }
         )
         conversationDestination(
             onBack = { navController.popBackStack() }

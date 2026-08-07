@@ -27,6 +27,9 @@ interface FaceEmbeddingDao {
     @Query("SELECT * FROM face_embeddings WHERE personId = :personId ORDER BY createdAt ASC")
     fun observeByPersonId(personId: String): Flow<List<FaceEmbeddingEntity>>
 
+    @Query("SELECT * FROM face_embeddings")
+    suspend fun getAll(): List<FaceEmbeddingEntity>
+
     @Query("DELETE FROM face_embeddings WHERE personId = :personId")
     suspend fun deleteByPersonId(personId: String)
 

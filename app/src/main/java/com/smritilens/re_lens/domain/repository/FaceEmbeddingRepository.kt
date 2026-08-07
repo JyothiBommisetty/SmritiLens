@@ -8,6 +8,8 @@ interface FaceEmbeddingRepository {
 
     fun observeByPersonId(personId: String): Flow<List<FaceEmbeddingEntity>>
 
+    suspend fun getAll(): List<FaceEmbeddingEntity>
+
     suspend fun getById(embeddingId: String): FaceEmbeddingEntity?
 
     suspend fun getByPersonAndAngle(

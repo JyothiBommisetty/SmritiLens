@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `f5ba039` ("Milestone 2 - Task 2.2: Production ML Kit face detection") **plus uncommitted Task 2.3 Face Cropper work** in the working tree. Items that are not implemented are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `9b80d3f` ("Milestone 2 - Task 2.3: Face Cropper"). Items that are not implemented are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` and `lintDebug` all pass; lint reports version-update notices only, no errors.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -460,7 +460,7 @@ meaningful tests, and an open file-lifecycle debt.
 ## Appendix: git history (evidence of progress)
 
 ```
-745a57f Milestone 2 - Task 2.3: Face Cropper
+9b80d3f Milestone 2 - Task 2.3: Face Cropper
 f5ba039 Milestone 2 - Task 2.2: Production ML Kit face detection
 ad158ab Stabilization Sprint: Build, DI, navigation and architecture cleanup
 cdcff1d Task 1.4/2.6: People Room CRUD + face registration pipeline

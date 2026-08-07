@@ -6,9 +6,12 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.smritilens.re_lens.core.model.CaptureAngle
 import com.smritilens.re_lens.core.ai.contracts.FaceEmbeddingEngine
 import com.smritilens.re_lens.core.common.OperationResult
+import com.smritilens.re_lens.core.model.CaptureAngle
+import com.smritilens.re_lens.core.vision.FaceDetectionEngine
+import com.smritilens.re_lens.core.vision.model.DetectedFace
+import com.smritilens.re_lens.feature.camera.analyzer.FrameAnalyzer
 import com.smritilens.re_lens.data.local.entity.FaceCaptureEntity
 import com.smritilens.re_lens.data.local.entity.FaceEmbeddingEntity
 import com.smritilens.re_lens.domain.repository.FaceCaptureRepository
@@ -43,11 +46,8 @@ class CameraViewModel @Inject constructor(
     val personId: String? = savedStateHandle[KEY_PERSON_ID]
     private val captureAngle: CaptureAngle? = restoredCaptureAngle(savedStateHandle)
 
-    private val _uiState = MutableStateFlow<CameraUiState>(CameraUiState.LoadingCamera)
+    private val _uiState = MutableStateFlow(CameraUiState())
     val uiState: StateFlow<CameraUiState> = _uiState.asStateFlow()
-
-    private val _overlayState = MutableStateFlow(FaceOverlayState())
-    val overlayState: StateFlow<FaceOverlayState> = _overlayState.asStateFlow()
 
     private val _isCapturing = MutableStateFlow(false)
     val isCapturing: StateFlow<Boolean> = _isCapturing.asStateFlow()
@@ -62,9 +62,7 @@ class CameraViewModel @Inject constructor(
     private val frameAnalyzer = FrameAnalyzer(
         scope = analyzerScope,
         engine = faceDetectionEngine,
-        onFacesDetected = { faces ->
-            _overlayState.update { it.copy(detectedFaces = faces) }
-        },
+        onFacesDetected = { faces -> onFacesDetected(faces) },
         onError = { }
     )
 
@@ -74,20 +72,24 @@ class CameraViewModel @Inject constructor(
 
     /** Recomputes the visible state from permission + camera availability. */
     fun refreshState() {
-        _uiState.value = when {
-            !cameraController.isPermissionGranted() -> CameraUiState.PermissionRequired
-            !cameraController.isCameraAvailable() -> CameraUiState.CameraUnavailable
-            else -> CameraUiState.LoadingCamera
-        }
+        _uiState.value = _uiState.value.copy(
+            cameraStatus = when {
+                !cameraController.isPermissionGranted() -> CameraUiState.CameraStatus.PERMISSION_REQUIRED
+                !cameraController.isCameraAvailable() -> CameraUiState.CameraStatus.UNAVAILABLE
+                else -> CameraUiState.CameraStatus.LOADING
+            }
+        )
     }
 
     /** Called after the user responds to the runtime permission prompt. */
     fun onPermissionResult(granted: Boolean) {
-        _uiState.value = when {
-            !granted -> CameraUiState.PermissionRequired
-            !cameraController.isCameraAvailable() -> CameraUiState.CameraUnavailable
-            else -> CameraUiState.LoadingCamera
-        }
+        _uiState.value = _uiState.value.copy(
+            cameraStatus = when {
+                !granted -> CameraUiState.CameraStatus.PERMISSION_REQUIRED
+                !cameraController.isCameraAvailable() -> CameraUiState.CameraStatus.UNAVAILABLE
+                else -> CameraUiState.CameraStatus.LOADING
+            }
+        )
     }
 
     /**
@@ -97,14 +99,33 @@ class CameraViewModel @Inject constructor(
      * interactions; this ViewModel only relays the transition outcomes.
      */
     fun bindPreview(lifecycleOwner: LifecycleOwner, previewView: PreviewView) {
-        _uiState.value = CameraUiState.LoadingCamera
+        _uiState.value = _uiState.value.copy(cameraStatus = CameraUiState.CameraStatus.LOADING)
         cameraController.bindPreview(
             lifecycleOwner = lifecycleOwner,
             previewView = previewView,
             analyzer = frameAnalyzer,
-            onBound = { _uiState.value = CameraUiState.CameraPreview },
-            onError = { _uiState.value = CameraUiState.CameraUnavailable }
+            onBound = {
+                _uiState.value = _uiState.value.copy(
+                    cameraStatus = CameraUiState.CameraStatus.PREVIEW
+                )
+            },
+            onError = {
+                _uiState.value = _uiState.value.copy(
+                    cameraStatus = CameraUiState.CameraStatus.UNAVAILABLE
+                )
+            }
         )
+    }
+
+    /** Publishes the latest detection results into the UI state. */
+    private fun onFacesDetected(faces: List<DetectedFace>) {
+        _uiState.update {
+            it.copy(
+                detectedFaces = faces,
+                isFaceDetected = faces.isNotEmpty(),
+                faceCount = faces.size
+            )
+        }
     }
 
     /**
@@ -124,7 +145,7 @@ class CameraViewModel @Inject constructor(
             return
         }
 
-        val validation = validator.validate(_overlayState.value.detectedFaces)
+        val validation = validator.validate(_uiState.value.detectedFaces)
         if (validation is CaptureValidationResult.Invalid) {
             _errorMessage.value = validation.reason.userMessage
             return

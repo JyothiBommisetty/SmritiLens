@@ -1,4 +1,4 @@
-package com.smritilens.re_lens.feature.camera.model
+package com.smritilens.re_lens.core.vision.model
 
 /**
  * Immutable, normalized bounding box around a detected face.

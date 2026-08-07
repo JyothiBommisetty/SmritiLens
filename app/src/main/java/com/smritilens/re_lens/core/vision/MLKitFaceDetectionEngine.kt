@@ -1,4 +1,4 @@
-package com.smritilens.re_lens.feature.camera
+package com.smritilens.re_lens.core.vision
 
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageProxy
@@ -8,20 +8,25 @@ import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetector
 import com.google.mlkit.vision.face.FaceDetectorOptions
 import com.google.mlkit.vision.face.FaceLandmark
-import com.smritilens.re_lens.feature.camera.model.BoundingBox
-import com.smritilens.re_lens.feature.camera.model.DetectedFace
-import com.smritilens.re_lens.feature.camera.model.FaceLandmarkPoint
-import com.smritilens.re_lens.feature.camera.model.FaceLandmarks
-import com.smritilens.re_lens.feature.camera.model.HeadPose
+import com.smritilens.re_lens.core.vision.model.BoundingBox
+import com.smritilens.re_lens.core.vision.model.DetectedFace
+import com.smritilens.re_lens.core.vision.model.FaceLandmarkPoint
+import com.smritilens.re_lens.core.vision.model.FaceLandmarks
+import com.smritilens.re_lens.core.vision.model.HeadPose
 import javax.inject.Inject
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
- * On-device [FaceDetectionEngine] backed by ML Kit. Detection runs on ML Kit's
- * own background threads; the caller's coroutine suspends until the Task
- * completes, so the main thread is never blocked.
+ * On-device [FaceDetectionEngine] backed by ML Kit.
+ *
+ * Configured for real-time detection: `PERFORMANCE_MODE_FAST` keeps latency low
+ * while `LANDMARK_MODE_ALL` reports the facial landmarks the capture validator
+ * relies on. Multiple faces are supported (ML Kit returns one [Face] per
+ * detected face). Detection runs on ML Kit's own background threads; the
+ * caller's coroutine suspends until the `Task` completes, so the main thread is
+ * never blocked.
  */
 class MLKitFaceDetectionEngine @Inject constructor() : FaceDetectionEngine {
 
@@ -96,7 +101,8 @@ class MLKitFaceDetectionEngine @Inject constructor() : FaceDetectionEngine {
                 yawDegrees = getHeadEulerAngleY(),
                 pitchDegrees = getHeadEulerAngleX(),
                 rollDegrees = getHeadEulerAngleZ()
-            )
+            ),
+            trackingId = trackingId
         )
     }
 

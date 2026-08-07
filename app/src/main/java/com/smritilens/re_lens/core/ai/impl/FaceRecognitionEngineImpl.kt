@@ -45,7 +45,7 @@ class FaceRecognitionEngineImpl @Inject constructor(
     private val faceEmbeddingRepository: FaceEmbeddingRepository,
     private val personRepository: PersonRepository,
     private val unknownPersonRepository: UnknownPersonRepository,
-    @Named(MATCH_THRESHOLD_QUALIFIER) private val matchThreshold: Float
+    @param:Named(MATCH_THRESHOLD_QUALIFIER) private val matchThreshold: Float
 ) : FaceRecognitionEngine {
 
     override suspend fun generateEmbedding(snapshotPath: String): OperationResult<FloatArray> =

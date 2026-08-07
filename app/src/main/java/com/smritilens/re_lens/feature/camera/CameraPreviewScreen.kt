@@ -43,6 +43,7 @@ import com.smritilens.re_lens.core.ui.components.PrimaryButton
 import com.smritilens.re_lens.core.ui.components.SecondaryButton
 import com.smritilens.re_lens.core.ui.theme.CornerRadius
 import com.smritilens.re_lens.core.ui.theme.Spacing
+import com.smritilens.re_lens.core.vision.model.DetectedFace
 
 @Composable
 fun CameraPreviewScreen(
@@ -53,7 +54,6 @@ fun CameraPreviewScreen(
 ) {
     val viewModel: CameraViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsState()
-    val overlayState by viewModel.overlayState.collectAsState()
     val isCapturing by viewModel.isCapturing.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
     val context = LocalContext.current
@@ -74,7 +74,7 @@ fun CameraPreviewScreen(
 
     val previewView = remember { PreviewView(context) }
 
-    val shouldBind = uiState == CameraUiState.LoadingCamera
+    val shouldBind = uiState.cameraStatus == CameraUiState.CameraStatus.LOADING
     LaunchedEffect(shouldBind, previewView, lifecycleOwner) {
         if (shouldBind) {
             viewModel.bindPreview(lifecycleOwner, previewView)
@@ -82,14 +82,16 @@ fun CameraPreviewScreen(
     }
 
     AppScaffold(title = "Camera", onBack = onBack) {
-        when (val state = uiState) {
-            CameraUiState.PermissionRequired -> PermissionRequiredContent(
+        when (uiState.cameraStatus) {
+            CameraUiState.CameraStatus.PERMISSION_REQUIRED -> PermissionRequiredContent(
                 onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) }
             )
-            CameraUiState.LoadingCamera -> LoadingContent()
-            CameraUiState.CameraPreview -> PreviewContent(
+            CameraUiState.CameraStatus.LOADING -> LoadingContent()
+            CameraUiState.CameraStatus.PREVIEW -> PreviewContent(
                 previewView = previewView,
-                overlayState = overlayState,
+                detectedFaces = uiState.detectedFaces,
+                faceCount = uiState.faceCount,
+                isFaceDetected = uiState.isFaceDetected,
                 captureAngleName = captureAngleName,
                 isCapturing = isCapturing,
                 onCapture = {
@@ -99,7 +101,7 @@ fun CameraPreviewScreen(
                     )
                 }
             )
-            CameraUiState.CameraUnavailable -> CameraUnavailableContent(onBack = onBack)
+            CameraUiState.CameraStatus.UNAVAILABLE -> CameraUnavailableContent(onBack = onBack)
         }
         SnackbarHost(
             hostState = snackbarHostState,
@@ -148,7 +150,9 @@ private fun LoadingContent() {
 @Composable
 private fun PreviewContent(
     previewView: PreviewView,
-    overlayState: FaceOverlayState,
+    detectedFaces: List<DetectedFace>,
+    faceCount: Int,
+    isFaceDetected: Boolean,
     captureAngleName: String?,
     isCapturing: Boolean,
     onCapture: () -> Unit
@@ -159,13 +163,20 @@ private fun PreviewContent(
             modifier = Modifier.fillMaxSize()
         )
         FaceOverlay(
-            state = overlayState,
+            detectedFaces = detectedFaces,
             modifier = Modifier.fillMaxSize()
         )
         FaceStatusPanel(
-            state = overlayState,
+            isFaceDetected = isFaceDetected,
+            faceCount = faceCount,
             modifier = Modifier
                 .align(Alignment.TopCenter)
+                .padding(Spacing.MD)
+        )
+        FaceDetectionDebugPanel(
+            detectedFaces = detectedFaces,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
                 .padding(Spacing.MD)
         )
         Column(
@@ -204,13 +215,13 @@ private fun PreviewContent(
 
 @Composable
 private fun FaceOverlay(
-    state: FaceOverlayState,
+    detectedFaces: List<DetectedFace>,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier) {
         val width = size.width
         val height = size.height
-        state.detectedFaces.forEach { face ->
+        detectedFaces.forEach { face ->
             val box = face.boundingBox
             drawRect(
                 color = FaceBoxGreen,
@@ -224,11 +235,11 @@ private fun FaceOverlay(
 
 @Composable
 private fun FaceStatusPanel(
-    state: FaceOverlayState,
+    isFaceDetected: Boolean,
+    faceCount: Int,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
-    val face = state.detectedFaces.firstOrNull()
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(CornerRadius.Large),
@@ -240,17 +251,47 @@ private fun FaceStatusPanel(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = if (face != null) "Face Detected" else "No Face Detected",
+                text = if (isFaceDetected) "Face Detected" else "No Face Detected",
                 style = MaterialTheme.typography.titleSmall,
-                color = if (face != null) FaceBoxGreen else colors.onSurfaceVariant
+                color = if (isFaceDetected) FaceBoxGreen else colors.onSurfaceVariant
             )
-            if (face != null) {
+            if (isFaceDetected) {
+                Text(
+                    text = if (faceCount == 1) "1 face" else "$faceCount faces",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FaceDetectionDebugPanel(
+    detectedFaces: List<DetectedFace>,
+    modifier: Modifier = Modifier
+) {
+    if (detectedFaces.isEmpty()) return
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(CornerRadius.Medium),
+        color = colors.surfaceContainerHigh.copy(alpha = SurfaceAlpha),
+        contentColor = colors.onSurface
+    ) {
+        Column(
+            modifier = Modifier.padding(Spacing.MD),
+            verticalArrangement = Arrangement.spacedBy(Spacing.XS)
+        ) {
+            detectedFaces.forEachIndexed { index, face ->
                 val pose = face.headPose
                 Text(
-                    text = "Head Yaw: ${pose.yawDegrees}°  " +
-                        "Head Pitch: ${pose.pitchDegrees}°  " +
-                        "Head Roll: ${pose.rollDegrees}°",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = "Face ${index + 1}: " +
+                        "Yaw ${pose.yawDegrees}° · " +
+                        "Pitch ${pose.pitchDegrees}° · " +
+                        "Roll ${pose.rollDegrees}°" +
+                        (face.trackingId?.let { " · ID $it" } ?: ""),
+                    style = MaterialTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant
                 )
             }

@@ -1,9 +1,9 @@
 package com.smritilens.re_lens.di
 
+import com.smritilens.re_lens.core.vision.FaceDetectionEngine
+import com.smritilens.re_lens.core.vision.MLKitFaceDetectionEngine
 import com.smritilens.re_lens.feature.camera.CameraController
 import com.smritilens.re_lens.feature.camera.CameraControllerImpl
-import com.smritilens.re_lens.feature.camera.FaceDetectionEngine
-import com.smritilens.re_lens.feature.camera.MLKitFaceDetectionEngine
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn

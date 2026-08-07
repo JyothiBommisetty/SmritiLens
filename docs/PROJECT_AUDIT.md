@@ -63,7 +63,7 @@ Single-module `app` with a conventional Clean Architecture layout.
 | `feature/home` | Dashboard, clock loop, sample data | UI real, data **sample**; People/Reminders/Settings/Onboarding have no on-screen entry |
 | `feature/people` | People list / detail / register / edit / delete | **Room-backed** — reachable from Home "Family & Friends" |
 | `feature/faceRegistration` | 5-angle wizard state machine | **Real + DB-derived completion**, resume, retake |
-| `feature/camera` | CameraX preview, ML Kit detection, validation, capture, embedding persist | **Most complete feature** |
+| `feature/camera` | CameraX preview, ML Kit detection (`feature/camera/analyzer`), validation, capture, embedding persist | **Most complete feature** |
 | `feature/recognition` | "Who Is This?" camera + recognition screen | **Real, compiles, reachable** from Home |
 | `feature/conversation` | Conversation capture & UI | **Placeholder** (stub) |
 | `feature/memory` | Memory search & UI | **Placeholder** (stub) |
@@ -72,6 +72,7 @@ Single-module `app` with a conventional Clean Architecture layout.
 | `feature/settings` | Settings/pairing UI | **Placeholder** (stub) |
 | `core/ai/contracts` | `FaceEmbeddingEngine`, `FaceRecognitionEngine`, `SpeechRecognitionEngine`, `SummarizationEngine`, `KeywordExtractionEngine`, `MemorySearchEngine`, `ReminderEngine`, `SyncEngine` | Contracts only |
 | `core/ai/impl` | Real TFLite / Vosk / Gemma / FaceNet-recognition pipelines + model loaders | Real; STT/LLM **unconsumed** |
+| `core/vision` | `FaceDetectionEngine` + `MLKitFaceDetectionEngine`; `model/` (`DetectedFace`, `BoundingBox`, `FaceLandmarks`, `HeadPose`) | ML Kit isolated; no Room/UI/AI knowledge |
 | `core/storage` | `FileStorageManager` — single owner of user-media file lifecycle | New abstraction; **not yet migrated** into features |
 | `core/ai/models`, `core/ai/exceptions` | AI result/error DTOs | Typed error hierarchy |
 | `core/common` | `OperationResult`, `Constants` | Utility |

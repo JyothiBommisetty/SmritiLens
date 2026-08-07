@@ -31,11 +31,15 @@ Task 2.1B wires the face registration wizard to the camera screen:
 Task 2.2 adds on-device face detection with ML Kit:
 
 - An `ImageAnalysis` use case (bound alongside `Preview`) feeds frames to
-  `FrameAnalyzer`.
-- `FrameAnalyzer` → `FaceDetectionEngine` → `MLKitFaceDetectionEngine` return
-  immutable `DetectedFace` models.
-- The preview screen draws green bounding boxes and shows face status plus
-  head-pose debug values.
+  `FrameAnalyzer` (`feature/camera/analyzer`).
+- `FrameAnalyzer` → `FaceDetectionEngine` → `MLKitFaceDetectionEngine`
+  (both in `core/vision`) return immutable `DetectedFace` models
+  (`core/vision/model`).
+- Detection results live in `CameraUiState` (`detectedFaces`, `isFaceDetected`,
+  `faceCount`, `cameraStatus`).
+- The preview screen draws green bounding boxes, shows a face-status panel with
+  the face count, and a removable debug panel with yaw / pitch / roll / tracking
+  ID per face.
 
 Task 2.3 turns the placeholder capture button into real capture + saving:
 
@@ -71,7 +75,8 @@ cameraless devices can still install the app).
 
 ```
 CameraPreviewScreen (Compose)
-        │  uiState: StateFlow<CameraUiState> · overlayState: StateFlow<FaceOverlayState>
+        │  uiState: StateFlow<CameraUiState>  (cameraStatus · detectedFaces
+        │                                        · isFaceDetected · faceCount)
         ▼
 CameraViewModel  ──►  CameraController (interface)
         │                │
@@ -79,15 +84,15 @@ CameraViewModel  ──►  CameraController (interface)
         │        CameraControllerImpl (CameraX)
         │                │  bindToLifecycle(Preview, ImageAnalysis)
         │                ▼
-        │      FrameAnalyzer (ImageAnalysis.Analyzer)
+        │      FrameAnalyzer (feature/camera/analyzer)
         │                │
         │                ▼
-        │      FaceDetectionEngine (interface)
+        │      FaceDetectionEngine (core/vision, interface)
         │                │
         │                ▼
-        │      MLKitFaceDetectionEngine (ML Kit)
-        │                │  immutable DetectedFace models
-        └──────────────► overlayState
+        │      MLKitFaceDetectionEngine (core/vision, ML Kit)
+        │                │  immutable DetectedFace models (core/vision/model)
+        └──────────────► CameraUiState.detectedFaces
 ```
 
 - **`CameraController`** — interface in `feature/camera`. The only boundary
@@ -102,43 +107,59 @@ CameraViewModel  ──►  CameraController (interface)
   success/error on the main thread.
 - **`CameraViewModel`** — `@HiltViewModel`. Computes the current state from
   permission + hardware availability, relays bind outcomes, and owns the
-  face-detection analyzer scope/overlay state. It never calls a CameraX API
-  directly. `capturePhoto` orchestrates capture + persistence through
-  `FaceCaptureRepository`, keeping Room behind the repository.
-- **`FrameAnalyzer` / `FaceDetectionEngine` / `MLKitFaceDetectionEngine`** —
-  the detection pipeline. `FrameAnalyzer` is the `ImageAnalysis.Analyzer`;
-  `MLKitFaceDetectionEngine` is the only class that imports `com.google.mlkit.*`.
-  See `docs/face_detection.md` for the full pipeline.
+  face-detection analyzer scope. Detection results are folded into
+  `CameraUiState` (`detectedFaces`, `isFaceDetected`, `faceCount`) by the
+  analyzer callback. It never calls a CameraX API directly. `capturePhoto`
+  orchestrates capture + persistence through `FaceCaptureRepository`, keeping
+  Room behind the repository.
+- **`FrameAnalyzer`** (`feature/camera/analyzer`) / **`FaceDetectionEngine`** /
+  **`MLKitFaceDetectionEngine`** (both `core/vision`) — the detection pipeline.
+  `FrameAnalyzer` is the `ImageAnalysis.Analyzer`; `MLKitFaceDetectionEngine`
+  is the only class that imports `com.google.mlkit.*`. The shared models live
+  in `core/vision/model`. See `docs/face_detection.md` for the full pipeline.
 
 This keeps CameraX contained in one class and ML Kit behind the detection
 engine, so the preview path and the future recognition path stay decoupled.
 
 ## States
 
-`CameraUiState` is a sealed interface with four states:
+`CameraUiState` is a single data class driven by a `cameraStatus` field (the
+state no longer uses a sealed interface — the extra fields below make a shared
+data class the better fit):
 
-| State                  | Meaning                                             |
-| ---------------------- | --------------------------------------------------- |
-| `PermissionRequired`   | CAMERA permission not granted; screen shows a prompt |
-| `LoadingCamera`        | Permission granted; provider/preview being prepared |
-| `CameraPreview`        | Preview use case bound; `PreviewView` is live       |
-| `CameraUnavailable`    | No camera hardware, or binding failed               |
+| Field | Meaning |
+| ----- | ------- |
+| `cameraStatus` | `PERMISSION_REQUIRED` / `LOADING` / `PREVIEW` / `UNAVAILABLE` |
+| `detectedFaces` | Latest `List<DetectedFace>` from the analyzer |
+| `isFaceDetected` | `detectedFaces.isNotEmpty()` |
+| `faceCount` | `detectedFaces.size` |
+
+`cameraStatus` values:
+
+| State             | Meaning                                             |
+| ----------------- | --------------------------------------------------- |
+| `PERMISSION_REQUIRED` | CAMERA permission not granted; screen shows a prompt |
+| `LOADING`         | Permission granted; provider/preview being prepared |
+| `PREVIEW`         | Preview use case bound; `PreviewView` is live       |
+| `UNAVAILABLE`     | No camera hardware, or binding failed               |
 
 Transition flow:
 
 ```
-PermissionRequired ──grant──► LoadingCamera ──bound──► CameraPreview
-                                     │ fail            │
-                                     ▼                 ▼
-                               CameraUnavailable ◄─────┘
+PERMISSION_REQUIRED ──grant──► LOADING ──bound──► PREVIEW
+                                      │ fail            │
+                                      ▼                 ▼
+                                UNAVAILABLE ◄───────────┘
 ```
 
-- On `PermissionRequired` the screen uses
+- On `PERMISSION_REQUIRED` the screen uses
   `rememberLauncherForActivityResult(RequestPermission())` and re-evaluates on
   the result.
-- On `LoadingCamera` the screen binds the preview (the `LaunchedEffect` keyed
-  on the state), and the controller reports `onBound`/`onError`.
-- On `CameraUnavailable` a message and Back affordance are shown.
+- On `LOADING` the screen binds the preview (the `LaunchedEffect` keyed on the
+  state), and the controller reports `onBound`/`onError`.
+- On `UNAVAILABLE` a message and Back affordance are shown.
+- On `PREVIEW` the screen draws the face overlay + status panel + debug panel
+  from `detectedFaces`/`faceCount`/`isFaceDetected`.
 
 ## Camera lifecycle
 
@@ -171,7 +192,7 @@ screen never stacks stale use cases.
    `ImageCapture.takePicture` with `OutputFileOptions` targeting the file.
 5. **Lifecycle/release hygiene** — `unbind()` on exit; `unbindAll()` before
    each bind.
-6. **Failure surfacing** — binding exceptions become `CameraUnavailable`; capture
+6. **Failure surfacing** — binding exceptions become `UNAVAILABLE`; capture
    failures surface through `onError`.
 
 The controller intentionally does **not** do any frame processing, detection,
@@ -186,14 +207,17 @@ Task 2.2 adds a live face-detection pipeline on top of this foundation:
 - `CameraControllerImpl.bindPreview` accepts an `ImageAnalysis.Analyzer` and
   binds an `ImageAnalysis` use case (`STRATEGY_KEEP_ONLY_LATEST`) alongside the
   preview.
-- `FrameAnalyzer` (the analyzer) forwards each `ImageProxy` to a
-  `FaceDetectionEngine` on a background scope, always closes the frame, and
-  never blocks the main thread.
-- `MLKitFaceDetectionEngine` (ML Kit, bundled model) returns immutable
-  `DetectedFace` models with a normalized `BoundingBox`, `FaceLandmarks`, and
-  `HeadPose`.
-- `CameraPreviewScreen` draws green rectangles and shows
-  `Face Detected` / `No Face Detected` plus Head Yaw / Pitch / Roll.
+- `FrameAnalyzer` (the analyzer, in `feature/camera/analyzer`) forwards each
+  `ImageProxy` to a `FaceDetectionEngine` on a background scope, always closes
+  the frame, and never blocks the main thread.
+- `MLKitFaceDetectionEngine` (ML Kit, bundled model, in `core/vision`) returns
+  immutable `DetectedFace` models (in `core/vision/model`) with a normalized
+  `BoundingBox`, `FaceLandmarks`, `HeadPose`, and per-session `trackingId`.
+- Detection results fold into `CameraUiState` (`detectedFaces`, `isFaceDetected`,
+  `faceCount`).
+- `CameraPreviewScreen` draws green rectangles, shows
+  `Face Detected` / `No Face Detected` plus the face count, and a removable
+  debug panel with per-face Yaw / Pitch / Roll / Tracking ID.
 
 Full pipeline, threading, and performance details: `docs/face_detection.md`.
 

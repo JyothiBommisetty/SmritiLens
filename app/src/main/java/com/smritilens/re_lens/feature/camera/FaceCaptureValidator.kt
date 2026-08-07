@@ -1,6 +1,6 @@
 package com.smritilens.re_lens.feature.camera
 
-import com.smritilens.re_lens.feature.camera.model.DetectedFace
+import com.smritilens.re_lens.core.vision.model.DetectedFace
 import kotlin.math.abs
 
 /**

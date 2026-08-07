@@ -41,12 +41,13 @@ import com.smritilens.re_lens.core.ui.components.PrimaryButton
 import com.smritilens.re_lens.core.ui.components.SecondaryButton
 import com.smritilens.re_lens.core.ui.theme.CornerRadius
 import com.smritilens.re_lens.core.ui.theme.Spacing
+import com.smritilens.re_lens.core.vision.model.DetectedFace
 
 @Composable
 fun RecognitionScreen(onBack: () -> Unit) {
     val viewModel: RecognitionViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsState()
-    val overlayState by viewModel.overlayState.collectAsState()
+    val detectedFaces by viewModel.detectedFaces.collectAsState()
     val isRecognizing by viewModel.isRecognizing.collectAsState()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -72,13 +73,13 @@ fun RecognitionScreen(onBack: () -> Unit) {
             RecognitionUiState.LoadingCamera -> LoadingIndicator(label = "Starting camera…")
             RecognitionUiState.CameraPreview -> PreviewContent(
                 previewView = previewView,
-                overlayState = overlayState,
+                detectedFaces = detectedFaces,
                 isRecognizing = isRecognizing,
                 onRecognize = viewModel::recognize
             )
             RecognitionUiState.Recognizing -> PreviewContent(
                 previewView = previewView,
-                overlayState = overlayState,
+                detectedFaces = detectedFaces,
                 isRecognizing = true,
                 onRecognize = viewModel::recognize
             )
@@ -114,7 +115,7 @@ fun RecognitionScreen(onBack: () -> Unit) {
 @Composable
 private fun PreviewContent(
     previewView: PreviewView,
-    overlayState: com.smritilens.re_lens.feature.camera.FaceOverlayState,
+    detectedFaces: List<DetectedFace>,
     isRecognizing: Boolean,
     onRecognize: () -> Unit
 ) {
@@ -123,7 +124,7 @@ private fun PreviewContent(
             factory = { previewView },
             modifier = Modifier.fillMaxSize()
         )
-        FaceOverlay(overlayState, modifier = Modifier.fillMaxSize())
+        FaceOverlay(detectedFaces, modifier = Modifier.fillMaxSize())
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -144,13 +145,13 @@ private fun PreviewContent(
 
 @Composable
 private fun FaceOverlay(
-    state: com.smritilens.re_lens.feature.camera.FaceOverlayState,
+    detectedFaces: List<DetectedFace>,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier) {
         val width = size.width
         val height = size.height
-        state.detectedFaces.forEach { face ->
+        detectedFaces.forEach { face ->
             val box = face.boundingBox
             drawRect(
                 color = HighlightColor,

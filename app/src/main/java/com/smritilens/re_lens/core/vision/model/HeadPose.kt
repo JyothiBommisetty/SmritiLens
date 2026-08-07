@@ -1,4 +1,4 @@
-package com.smritilens.re_lens.feature.camera.model
+package com.smritilens.re_lens.core.vision.model
 
 /**
  * Immutable head orientation, in degrees.

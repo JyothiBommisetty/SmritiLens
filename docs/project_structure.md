@@ -302,20 +302,21 @@ Design system (Task 1.0) — see `docs/design_system.md` for the full reference
   repositories.
 - `feature/camera` (Task 2.1A + 2.2 + 2.3) — live CameraX preview with
   on-device face detection and real capture/saving. `CameraPreviewScreen`
-  renders `PreviewView` across four states (`PermissionRequired`,
-  `LoadingCamera`, `CameraPreview`, `CameraUnavailable`); a runtime permission
-  launcher drives the grant flow. An `ImageAnalysis` use case feeds
-  `FrameAnalyzer`, which forwards each frame to a `FaceDetectionEngine`
-  (`MLKitFaceDetectionEngine`) on a background scope; results flow into
-  `FaceOverlayState` and are drawn as green rectangles plus a
-  face-status/head-pose panel. An `ImageCapture` use case powers
-  `CameraViewModel.capturePhoto`, which writes a JPEG to
-  `filesDir/face_captures/{personId}` and persists it as a `FaceCaptureEntity`
-  through `FaceCaptureRepository`. `CameraViewModel` exposes the states and
-  relays bind/capture outcomes through the `CameraController` interface — all
-  CameraX lives behind `CameraControllerImpl` and all ML Kit behind the
-  detection engine (see `docs/camera_architecture.md`,
-  `docs/face_detection.md`).
+  renders `PreviewView` across four `cameraStatus` values (`PERMISSION_REQUIRED`,
+  `LOADING`, `PREVIEW`, `UNAVAILABLE`); a runtime permission launcher drives
+  the grant flow. An `ImageAnalysis` use case feeds `FrameAnalyzer`
+  (`feature/camera/analyzer`), which forwards each frame to a
+  `FaceDetectionEngine` (`MLKitFaceDetectionEngine`, both in `core/vision`) on
+  a background scope; results fold into `CameraUiState` (`detectedFaces`,
+  `isFaceDetected`, `faceCount`) and are drawn as green rectangles plus a
+  face-status panel and a removable debug panel (yaw/pitch/roll/tracking ID).
+  An `ImageCapture` use case powers `CameraViewModel.capturePhoto`, which
+  writes a JPEG to `filesDir/face_captures/{personId}` and persists it as a
+  `FaceCaptureEntity` through `FaceCaptureRepository`. `CameraViewModel`
+  exposes the states and relays bind/capture outcomes through the
+  `CameraController` interface — all CameraX lives behind
+  `CameraControllerImpl` and all ML Kit behind the detection engine (see
+  `docs/camera_architecture.md`, `docs/face_detection.md`).
 
 ## Dependency Injection
 
@@ -485,10 +486,10 @@ only (`NewerVersionAvailable`, `GradleDependency`, `AndroidGradlePluginVersion`,
   `CameraController` interface (permission, availability, `bindPreview`,
   `unbind`) with `CameraControllerImpl` (`@Singleton`, the only class touching
   CameraX) bound via `di/CameraModule`. `CameraPreviewScreen` renders
-  `PreviewView` across `PermissionRequired` / `LoadingCamera` /
-  `CameraPreview` / `CameraUnavailable`, with a runtime permission launcher
-  and lifecycle-aware binding. No ML Kit, image analysis, capture, or wizard
-  navigation. See `docs/camera_architecture.md`.
+  `PreviewView` across `PERMISSION_REQUIRED` / `LOADING` / `PREVIEW` /
+  `UNAVAILABLE` (a `cameraStatus` enum on `CameraUiState`), with a runtime
+  permission launcher and lifecycle-aware binding. No ML Kit, image analysis,
+  capture, or wizard navigation. See `docs/camera_architecture.md`.
 - **Milestone 2 — Task 2.1B (done):** Wizard integration. Each
   `CaptureStep` gains a "Capture {angle}" `PrimaryButton` that navigates to
   `CameraPreviewScreen` via `CameraRoute(angle: String?)` carrying the step's

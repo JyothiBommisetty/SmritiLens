@@ -1,4 +1,4 @@
-package com.smritilens.re_lens.feature.camera.model
+package com.smritilens.re_lens.core.vision.model
 
 /**
  * Immutable set of detected face landmarks, normalized to the 0..1 range

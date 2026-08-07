@@ -7,10 +7,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.smritilens.re_lens.core.ai.contracts.FaceRecognitionEngine
 import com.smritilens.re_lens.core.common.OperationResult
+import com.smritilens.re_lens.core.vision.FaceDetectionEngine
+import com.smritilens.re_lens.core.vision.model.DetectedFace
 import com.smritilens.re_lens.feature.camera.CameraController
-import com.smritilens.re_lens.feature.camera.FaceDetectionEngine
-import com.smritilens.re_lens.feature.camera.FaceOverlayState
-import com.smritilens.re_lens.feature.camera.FrameAnalyzer
+import com.smritilens.re_lens.feature.camera.analyzer.FrameAnalyzer
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -23,7 +23,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 @HiltViewModel
@@ -37,8 +36,8 @@ class RecognitionViewModel @Inject constructor(
     private val _uiState = MutableStateFlow<RecognitionUiState>(RecognitionUiState.LoadingCamera)
     val uiState: StateFlow<RecognitionUiState> = _uiState.asStateFlow()
 
-    private val _overlayState = MutableStateFlow(FaceOverlayState())
-    val overlayState: StateFlow<FaceOverlayState> = _overlayState.asStateFlow()
+    private val _detectedFaces = MutableStateFlow<List<DetectedFace>>(emptyList())
+    val detectedFaces: StateFlow<List<DetectedFace>> = _detectedFaces.asStateFlow()
 
     private val _isRecognizing = MutableStateFlow(false)
     val isRecognizing: StateFlow<Boolean> = _isRecognizing.asStateFlow()
@@ -47,9 +46,7 @@ class RecognitionViewModel @Inject constructor(
     private val frameAnalyzer = FrameAnalyzer(
         scope = analyzerScope,
         engine = faceDetectionEngine,
-        onFacesDetected = { faces ->
-            _overlayState.update { it.copy(detectedFaces = faces) }
-        },
+        onFacesDetected = { faces -> _detectedFaces.value = faces },
         onError = { }
     )
 

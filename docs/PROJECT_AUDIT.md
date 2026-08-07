@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `cdcff1d` ("Task 1.4/2.6: People Room CRUD + face registration pipeline") **plus uncommitted recognition-feature work** in the working tree. Items that are not implemented are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `f5ba039` ("Milestone 2 - Task 2.2: Production ML Kit face detection") **plus uncommitted Task 2.3 Face Cropper work** in the working tree. Items that are not implemented are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` and `lintDebug` all pass; lint reports version-update notices only, no errors.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -72,7 +72,7 @@ Single-module `app` with a conventional Clean Architecture layout.
 | `feature/settings` | Settings/pairing UI | **Placeholder** (stub) |
 | `core/ai/contracts` | `FaceEmbeddingEngine`, `FaceRecognitionEngine`, `SpeechRecognitionEngine`, `SummarizationEngine`, `KeywordExtractionEngine`, `MemorySearchEngine`, `ReminderEngine`, `SyncEngine` | Contracts only |
 | `core/ai/impl` | Real TFLite / Vosk / Gemma / FaceNet-recognition pipelines + model loaders | Real; STT/LLM **unconsumed** |
-| `core/vision` | `FaceDetectionEngine` + `MLKitFaceDetectionEngine`; `model/` (`DetectedFace`, `BoundingBox`, `FaceLandmarks`, `HeadPose`) | ML Kit isolated; no Room/UI/AI knowledge |
+| `core/vision` | `FaceDetectionEngine` + `MLKitFaceDetectionEngine`; `FaceCropper` + `FaceCropperImpl` + `FaceCropException`; `model/` (`DetectedFace`, `BoundingBox`, `FaceLandmarks`, `HeadPose`, `AlignedFaceImage`, `FaceCropResult`) | ML Kit isolated; no Room/UI knowledge; no FaceNet inference |
 | `core/storage` | `FileStorageManager` — single owner of user-media file lifecycle | New abstraction; **not yet migrated** into features |
 | `core/ai/models`, `core/ai/exceptions` | AI result/error DTOs | Typed error hierarchy |
 | `core/common` | `OperationResult`, `Constants` | Utility |
@@ -86,7 +86,7 @@ Single-module `app` with a conventional Clean Architecture layout.
 | `data/local/storage` | `FileStorageManagerImpl` (`@Singleton`) | Backs `core/storage` abstraction |
 | `data/repository` | 8 repository impls | — |
 | `domain/repository` | 8 repository interfaces | — |
-| `di` | `AiModule`, `CameraModule`, `DatabaseModule`, `StorageModule` | Hilt wiring |
+| `di` | `AiModule`, `CameraModule`, `DatabaseModule`, `StorageModule`, `VisionModule` | Hilt wiring |
 
 **Still-unused path:** `feature/*` does not touch `MemoryRepository`,
 `ReminderRepository`, `PairConfigRepository`, or `QuestionLogRepository`; the
@@ -460,6 +460,9 @@ meaningful tests, and an open file-lifecycle debt.
 ## Appendix: git history (evidence of progress)
 
 ```
+745a57f Milestone 2 - Task 2.3: Face Cropper
+f5ba039 Milestone 2 - Task 2.2: Production ML Kit face detection
+ad158ab Stabilization Sprint: Build, DI, navigation and architecture cleanup
 cdcff1d Task 1.4/2.6: People Room CRUD + face registration pipeline
 ec62282 Documentation: Project audit with current-state assessment
 7874c7b Documentation: Architecture and system design

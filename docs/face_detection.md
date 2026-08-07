@@ -190,21 +190,23 @@ referenced from `app/build.gradle.kts`:
 | `androidx.camera:camera-core`       | `ImageAnalysis` use case (declared explicitly; was transitive) |
 | `com.google.mlkit:face-detection:16.1.7` | On-device face detection (bundled model) |
 
-## Future: Face Cropper + FaceNet
+## Next: Face Cropper → FaceNet
 
 The `DetectedFace.boundingBox` (normalized to the upright frame) is the exact
-input a later **Face Cropper** task needs: crop the upright frame region
-defined by the box, then feed it to the `core/ai` `FaceEmbeddingEngine` (FaceNet)
-for embedding generation and, in turn, to `FaceRecognitionEngine` for identity
-matching. Because detection is already isolated behind `FaceDetectionEngine`,
-cropping and recognition can be added **downstream of this task** without
-touching the preview path, the analyzer, or `CameraController`.
+input the **Face Cropper** (Task 2.3, `docs/face_cropper.md`) consumes: it
+crops the upright frame region defined by the box, makes it square, and resizes
+it to the FaceNet input size. That aligned face will then feed the `core/ai`
+`FaceEmbeddingEngine` (FaceNet) for embedding generation and, in turn,
+`FaceRecognitionEngine` for identity matching. Because detection is already
+isolated behind `FaceDetectionEngine`, cropping and recognition are added
+**downstream of this task** without touching the preview path, the analyzer, or
+`CameraController`.
 
 ```
-ML Kit detection (this task)
+ML Kit detection (Task 2.2, this task)
         ▼  DetectedFace.boundingBox
-Face Cropper (future task)
-        ▼  cropped face image
+Face Cropper (Task 2.3, core/vision)
+        ▼  AlignedFaceImage (160×160, upright)
 FaceNet embedding (core/ai)
         ▼
 Recognition (core/ai)
@@ -212,6 +214,6 @@ Recognition (core/ai)
 
 ## Not included (by design)
 
-FaceNet embeddings, identity recognition, Face Cropper, Room/repositories,
-Firebase, image capture, image saving, video, and any business logic — Task 2.2
-detects faces only.
+FaceNet embeddings, identity recognition, face cropping (Task 2.3 —
+`docs/face_cropper.md`), Room/repositories, Firebase, image capture, image
+saving, video, and any business logic — Task 2.2 detects faces only.

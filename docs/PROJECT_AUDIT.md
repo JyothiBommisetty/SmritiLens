@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `9b80d3f` ("Milestone 2 - Task 2.3: Face Cropper"). Items that are not implemented are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `0da5066` ("Documentation: Fix audit HEAD and appendix hashes for Task 2.3") **plus uncommitted Task 2.4 Face Embedding work** in the working tree. Items that are not implemented are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` and `lintDebug` all pass; lint reports version-update notices only, no errors.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -72,7 +72,7 @@ Single-module `app` with a conventional Clean Architecture layout.
 | `feature/settings` | Settings/pairing UI | **Placeholder** (stub) |
 | `core/ai/contracts` | `FaceEmbeddingEngine`, `FaceRecognitionEngine`, `SpeechRecognitionEngine`, `SummarizationEngine`, `KeywordExtractionEngine`, `MemorySearchEngine`, `ReminderEngine`, `SyncEngine` | Contracts only |
 | `core/ai/impl` | Real TFLite / Vosk / Gemma / FaceNet-recognition pipelines + model loaders | Real; STT/LLM **unconsumed** |
-| `core/vision` | `FaceDetectionEngine` + `MLKitFaceDetectionEngine`; `FaceCropper` + `FaceCropperImpl` + `FaceCropException`; `model/` (`DetectedFace`, `BoundingBox`, `FaceLandmarks`, `HeadPose`, `AlignedFaceImage`, `FaceCropResult`) | ML Kit isolated; no Room/UI knowledge; no FaceNet inference |
+| `core/vision` | `FaceDetectionEngine` + `MLKitFaceDetectionEngine`; `FaceCropper` + `FaceCropperImpl` + `FaceCropException`; `FaceEmbeddingEngine` + `TFLiteFaceEmbeddingEngine` + `FaceModelLoader` + `FaceEmbeddingException`; `model/` (`DetectedFace`, `BoundingBox`, `FaceLandmarks`, `HeadPose`, `AlignedFaceImage`, `FaceCropResult`, `FaceEmbedding`, `FaceEmbeddingResult`) | ML Kit isolated; aligned-face FaceNet embedding (Task 2.4); no Room/UI knowledge; no recognition/matching |
 | `core/storage` | `FileStorageManager` — single owner of user-media file lifecycle | New abstraction; **not yet migrated** into features |
 | `core/ai/models`, `core/ai/exceptions` | AI result/error DTOs | Typed error hierarchy |
 | `core/common` | `OperationResult`, `Constants` | Utility |
@@ -189,6 +189,15 @@ unconsumed, and Home still shows fake data.
 | `SyncEngine` | `sync` patient/caregiver → `SyncResult` | ✗ **no impl at all** (contract only) |
 
 ### 5.2 Real engines (impl)
+- **Aligned-face FaceNet embedding** (`core/vision`: `TFLiteFaceEmbeddingEngine`
+  → `FaceModelLoader`): consumes the Task 2.3 `AlignedFaceImage` (already
+  160×160, upright), builds a `[1,160,160,3]` `FLOAT32` tensor normalized to
+  `[-1,1]`, runs 512-dim FaceNet on `Dispatchers.Default`, reuses input/output
+  buffers across calls, and measures inference time. `FaceModelLoader`
+  (`@Singleton`) loads `face_embedding.tflite` once, validates tensor shapes,
+  and surfaces a typed `MODEL_NOT_AVAILABLE` error when the asset is absent —
+  no fabrication. See `docs/face_embedding.md`. **Consumed by nothing yet**;
+  this is the foundation for the future recognition/matching task.
 - **FaceNet embedding** (`TFLiteFaceEmbeddingEngine` → `FaceEmbeddingGenerator`
   → `FacePreprocessor` + `FaceModelLoader`): center-crop → 160×160, normalize to
   [-1,1], run 512-dim FaceNet. Model optional (`face_embedding.tflite` in
@@ -460,6 +469,8 @@ meaningful tests, and an open file-lifecycle debt.
 ## Appendix: git history (evidence of progress)
 
 ```
+XXXXXXXX Milestone 2 - Task 2.4: Face Embedding pipeline
+0da5066 Documentation: Fix audit HEAD and appendix hashes for Task 2.3
 9b80d3f Milestone 2 - Task 2.3: Face Cropper
 f5ba039 Milestone 2 - Task 2.2: Production ML Kit face detection
 ad158ab Stabilization Sprint: Build, DI, navigation and architecture cleanup

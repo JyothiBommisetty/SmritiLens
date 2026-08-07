@@ -9,7 +9,6 @@ import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageProxy
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
-import com.smritilens.re_lens.core.ai.impl.FaceModelLoader
 import com.smritilens.re_lens.core.vision.model.AlignedFaceImage
 import com.smritilens.re_lens.core.vision.model.BoundingBox
 import com.smritilens.re_lens.core.vision.model.DetectedFace
@@ -29,7 +28,7 @@ import kotlinx.coroutines.withContext
  *
  * The [FaceModelLoader.INPUT_SIZE] reference is a deliberate read-only contract
  * pin: it keeps the crop size in sync with the FaceNet input the
- * `core/ai` pipeline expects. No FaceNet inference happens here.
+ * `core/vision` embedding pipeline expects. No FaceNet inference happens here.
  */
 class FaceCropperImpl @Inject constructor() : FaceCropper {
 

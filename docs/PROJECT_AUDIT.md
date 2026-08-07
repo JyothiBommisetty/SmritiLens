@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `ae0a59a` ("Milestone 2 - Task 2.6: Recognition Engine"). Items that are not implemented are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `XXXXXXXX` ("Milestone 3 - Task 3.1: Audio Capture Foundation"). Items that are not implemented are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` and `lintDebug` all pass; lint reports version-update notices only, no errors.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -65,7 +65,7 @@ Single-module `app` with a conventional Clean Architecture layout.
 | `feature/faceRegistration` | 5-angle wizard state machine | **Real + DB-derived completion**, resume, retake |
 | `feature/camera` | CameraX preview, ML Kit detection (`feature/camera/analyzer`), validation, capture, embedding persist | **Most complete feature** |
 | `feature/recognition` | "Who Is This?" camera + recognition screen | **Real, compiles, reachable** from Home |
-| `feature/conversation` | Conversation capture & UI | **Placeholder** (stub) |
+| `feature/conversation` | Conversation capture & UI | Audio capture foundation (Task 3.1): `feature/conversation/audio/` — `AudioRecorder` + `AudioRecorderImpl` (AudioRecord, focus, off-thread PCM stream), `PCMChunk`, `AudioConfiguration`, typed `AudioCaptureException`, `AudioCaptureViewModel`, `AudioCaptureScreen`; conversation UI itself still a stub |
 | `feature/memory` | Memory search & UI | **Placeholder** (stub) |
 | `feature/reminders` | Reminders UI | **Placeholder** (stub) |
 | `feature/emergency` | Emergency UI | **Placeholder** (stub) |
@@ -487,6 +487,7 @@ meaningful tests, and an open file-lifecycle debt.
 ## Appendix: git history (evidence of progress)
 
 ```
+XXXXXXXX Milestone 3 - Task 3.1: Audio Capture Foundation
 ae0a59a Milestone 2 - Task 2.6: Recognition Engine
 9f8c939 Milestone 2 - Task 2.5: Cosine Similarity Engine
 7250f57 Milestone 2 - Task 2.4: Face Embedding pipeline

@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `f44db13` ("Milestone 3 - Task 3.1: Audio Capture Foundation"). Items that are not implemented are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `XXXXXXXX` ("Milestone 3 - Task 3.2: Vosk Speech Recognition Engine"). Items that are not implemented are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` and `lintDebug` all pass; lint reports version-update notices only, no errors.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -29,13 +29,18 @@ capability gaps, not build/reachability gaps:
 - **Home still renders hardcoded sample data** (`SAMPLE_POSITIVE_MEMORY`,
   `SAMPLE_NEXT_REMINDER`, `SAMPLE_TODAYS_MEMORIES`), not Room.
 - **Vosk (STT) and Gemma (summarization) engines are real but still consumed
-  nowhere.** `KeywordExtractionEngine`, `MemorySearchEngine`, `ReminderEngine`
+  nowhere.** Task 3.2 replaced the legacy file-path STT engine with a streaming
+  `core/speech` engine (`recognize(Flow<PCMChunk>)` → partial/final
+  transcripts), but nothing yet wires it into a conversation flow.
+  `KeywordExtractionEngine`, `MemorySearchEngine`, `ReminderEngine`
   and `SyncEngine` are contract-only (no impl, no Dagger binding).
 - **Orphaned image files** are not cleaned on person deletion / wizard retake /
   recognition snapshots; a `FileStorageManager` abstraction now exists as the
   single future owner of the file lifecycle but has **not yet been migrated**
   into the features.
-- **No tests** beyond the two stock examples.
+- **Tests are concentrated in the AI cores.** 24 pure-JVM unit tests cover the
+  vision core (FaceNet embedding, cosine similarity, recognition engine) and
+  the speech core (Task 3.2 streaming engine); no Room/DAO/UI tests yet.
 
 **Top 3 risks:**
 1. **Orphaned AI + data** — STT/LLM engines and 4 of 8 tables are still
@@ -65,7 +70,7 @@ Single-module `app` with a conventional Clean Architecture layout.
 | `feature/faceRegistration` | 5-angle wizard state machine | **Real + DB-derived completion**, resume, retake |
 | `feature/camera` | CameraX preview, ML Kit detection (`feature/camera/analyzer`), validation, capture, embedding persist | **Most complete feature** |
 | `feature/recognition` | "Who Is This?" camera + recognition screen | **Real, compiles, reachable** from Home |
-| `feature/conversation` | Conversation capture & UI | Audio capture foundation (Task 3.1): `feature/conversation/audio/` — `AudioRecorder` + `AudioRecorderImpl` (AudioRecord, focus, off-thread PCM stream), `PCMChunk`, `AudioConfiguration`, typed `AudioCaptureException`, `AudioCaptureViewModel`, `AudioCaptureScreen`; conversation UI itself still a stub |
+| `feature/conversation` | Conversation capture & UI | Audio capture (Task 3.1): `feature/conversation/audio/` — `AudioRecorder` + `AudioRecorderImpl` (AudioRecord, focus, off-thread PCM stream), typed `AudioCaptureException`, `AudioCaptureViewModel`, `AudioCaptureScreen`; conversation UI itself still a stub |
 | `feature/memory` | Memory search & UI | **Placeholder** (stub) |
 | `feature/reminders` | Reminders UI | **Placeholder** (stub) |
 | `feature/emergency` | Emergency UI | **Placeholder** (stub) |
@@ -73,6 +78,8 @@ Single-module `app` with a conventional Clean Architecture layout.
 | `core/ai/contracts` | `FaceEmbeddingEngine`, `FaceRecognitionEngine`, `SpeechRecognitionEngine`, `SummarizationEngine`, `KeywordExtractionEngine`, `MemorySearchEngine`, `ReminderEngine`, `SyncEngine` | Contracts only |
 | `core/ai/impl` | Real TFLite / Vosk / Gemma / FaceNet-recognition pipelines + model loaders | Real; STT/LLM **unconsumed** |
 | `core/vision` | `FaceDetectionEngine` + `MLKitFaceDetectionEngine`; `FaceCropper` + `FaceCropperImpl` + `FaceCropException`; `FaceEmbeddingEngine` + `TFLiteFaceEmbeddingEngine` + `FaceModelLoader` + `FaceEmbeddingException`; `EmbeddingComparator` + `CosineSimilarityComparator` + `EmbeddingComparisonException`; `RecognitionEngine` + `RecognitionEngineImpl` + `RecognitionException`; `model/` (`DetectedFace`, `BoundingBox`, `FaceLandmarks`, `HeadPose`, `AlignedFaceImage`, `FaceCropResult`, `FaceEmbedding`, `FaceEmbeddingResult`, `EmbeddingComparisonResult`, `RecognitionCandidate`, `RecognitionResult`, `RecognitionResultKind`) | ML Kit isolated; aligned-face FaceNet embedding (2.4); cosine-similarity comparison (2.5); recognition engine coordinating components via repositories only (2.6); no Room/UI knowledge |
+| `core/audio` | Shared audio contract: `PCMChunk`, `AudioConfiguration` (16 kHz / mono / PCM-16) | Consumed by the Task 3.1 recorder (`feature/conversation/audio`) and the Task 3.2 recognizer (`core/speech`) |
+| `core/speech` | Streaming speech-to-text: `SpeechRecognitionEngine` + `VoskSpeechRecognitionEngine`, `SpeechModelLoader` + `SpeechModelSource`, `SpeechTranscript`, `SpeechRecognitionResult` (`Partial`/`Final`/`Error`), `SpeechRecognitionException` (typed) | Vosk-backed; consumes `Flow<PCMChunk>` from `core/audio`; loaded model reused, sessions serialized, off-main-thread; **unconsumed** by any conversation flow |
 | `core/storage` | `FileStorageManager` — single owner of user-media file lifecycle | New abstraction; **not yet migrated** into features |
 | `core/ai/models`, `core/ai/exceptions` | AI result/error DTOs | Typed error hierarchy |
 | `core/common` | `OperationResult`, `Constants` | Utility |
@@ -189,6 +196,17 @@ unconsumed, and Home still shows fake data.
 | `SyncEngine` | `sync` patient/caregiver → `SyncResult` | ✗ **no impl at all** (contract only) |
 
 ### 5.2 Real engines (impl)
+- **Streaming speech recognition** (`core/speech`:
+  `VoskSpeechRecognitionEngine` → `SpeechModelLoader`): consumes
+  `Flow<PCMChunk>` (16 kHz mono PCM-16, Task 3.1 `core/audio` contract), feeds
+  each chunk into a reused Vosk `Recognizer` on `Dispatchers.Default`, and
+  emits `Partial` / `Final` `SpeechRecognitionResult`s with optional
+  per-word confidence. Sessions are `Mutex`-serialized and `reset()` between
+  uses; the model is loaded once with typed `MODEL_NOT_AVAILABLE` /
+  `MODEL_LOAD_FAILURE` / `INFERENCE_FAILURE` errors — no fabrication, no text
+  processing, no persistence. Pure-JVM tested via internal seams. See
+  `docs/speech_recognition.md`. **Consumed by nothing yet** — foundation for
+  the future conversation flow (recorder → recognizer → Gemma).
 - **Recognition engine** (`core/vision`: `RecognitionEngineImpl` →
   `FaceEmbeddingEngine` + `EmbeddingComparator` + repositories): orchestrates
   `AlignedFaceImage` → embed → gallery scan (single pass, fixed top-5
@@ -487,6 +505,7 @@ meaningful tests, and an open file-lifecycle debt.
 ## Appendix: git history (evidence of progress)
 
 ```
+XXXXXXXX Milestone 3 - Task 3.2: Vosk Speech Recognition Engine
 f44db13 Milestone 3 - Task 3.1: Audio Capture Foundation
 ae0a59a Milestone 2 - Task 2.6: Recognition Engine
 9f8c939 Milestone 2 - Task 2.5: Cosine Similarity Engine

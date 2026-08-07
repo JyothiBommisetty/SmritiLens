@@ -1,5 +1,6 @@
 package com.smritilens.re_lens.feature.conversation.audio
 
+import com.smritilens.re_lens.core.audio.PCMChunk
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 

@@ -29,7 +29,7 @@ AudioRecorder (feature/conversation/audio/AudioRecorderImpl)
 PCMChunk(timestamp, sampleRate, samples: ShortArray)
   │  emitted on audioStream: Flow<PCMChunk>   (SharedFlow, DROP_OLDEST)
   ▼
-future Vosk streaming recognizer (Task 3.2) — not implemented here
+VoskSpeechRecognitionEngine (core/speech, Task 3.2) — consumes the stream
 ```
 
 - The read loop runs on `Dispatchers.IO`; the main thread is never blocked.
@@ -56,15 +56,15 @@ at integration time.
 `PCMChunk` is deliberately **not** a `data class` (its `ShortArray` payload has
 no content-based equality); it exposes `frameCount` and `durationMillis` helpers.
 
-## Components (`feature/conversation/audio`)
+## Components
 
 | Component | Responsibility |
 | --------- | -------------- |
-| `AudioRecorder` (interface) | `start()` / `pause()` / `resume()` / `stop()`; exposes `audioStream: Flow<PCMChunk>` and `status: StateFlow<RecorderStatus>`. |
+| `AudioRecorder` (interface) — `feature/conversation/audio` | `start()` / `pause()` / `resume()` / `stop()`; exposes `audioStream: Flow<PCMChunk>` and `status: StateFlow<RecorderStatus>`. |
 | `AudioRecorderImpl` | `AudioRecord`-backed, `@Singleton`; runs the blocking read loop on `Dispatchers.IO`; typed failures. |
 | `RecorderStatus` | `IDLE` / `RECORDING` / `PAUSED` — the recorder's own operational state. |
-| `AudioConfiguration` | 16 kHz / mono / PCM-16 constants + chunk size. |
-| `PCMChunk` | `timestamp`, `sampleRate`, `samples: ShortArray`. |
+| `AudioConfiguration` — `core/audio` | 16 kHz / mono / PCM-16 constants + chunk size. |
+| `PCMChunk` — `core/audio` | `timestamp`, `sampleRate`, `samples: ShortArray`. |
 | `AudioCaptureState` | `PermissionRequired` / `Ready` / `Recording` / `Paused` / `Stopped` — the UI state. |
 | `AudioCaptureException` | Typed: `PERMISSION_NOT_GRANTED`, `AUDIO_FOCUS_DENIED`, `INITIALIZATION_FAILURE`, `INVALID_STATE`, `READ_FAILURE`. |
 | `AudioCaptureViewModel` | Maps permission + `RecorderStatus` → `AudioCaptureState`; monotonic elapsed-time ticker. |
@@ -101,17 +101,19 @@ without the ViewModel having to guess.
 - A negative `AudioRecord.read()` result terminates the session and collapses
   the recorder to `IDLE` (the UI returns to `Stopped`) rather than crashing.
 
-## Future Vosk integration (not in this task)
+## Vosk integration (Task 3.2, separate)
 
 ```
 AudioRecorder.audioStream: Flow<PCMChunk>
-  ▼  (Task 3.2) VoskSpeechRecognitionEngine.AcceptWaveForm(bytes)
-transcript → summary (Gemma) → keyword extraction → MemoryEntity
+  ▼  VoskSpeechRecognitionEngine.recognize(audioStream)   (core/speech, Task 3.2)
+Flow<SpeechRecognitionResult>   → transcript → summary (Gemma) → keyword extraction → MemoryEntity
 ```
 
 The contract shape — a `Flow<PCMChunk>` at 16 kHz mono PCM-16 — was chosen so
 the recognizer subscribes to the stream and calls `AcceptWaveForm` per chunk.
-No change to `AudioRecorder`'s contract is expected.
+No change to `AudioRecorder`'s contract is expected. The shared audio value
+types live in `core/audio` so both the recorder (`feature/conversation/audio`)
+and the recognizer (`core/speech`) depend on a core package.
 
 ## Verification
 

@@ -1,4 +1,4 @@
-package com.smritilens.re_lens.feature.conversation.audio
+package com.smritilens.re_lens.core.audio
 
 import android.media.AudioFormat
 
@@ -6,9 +6,9 @@ import android.media.AudioFormat
  * Fixed capture contract for the audio pipeline.
  *
  * The pipeline is locked to 16 kHz / mono / 16-bit linear PCM, which is the
- * exact format Vosk's acoustic model consumes natively, so future speech
- * recognition can feed raw [PCMChunk]s straight into the recognizer without
- * any resampling or re-encoding.
+ * exact format Vosk's acoustic model consumes natively, so speech recognition
+ * can feed raw [PCMChunk]s straight into the recognizer without any
+ * resampling or re-encoding.
  */
 object AudioConfiguration {
 

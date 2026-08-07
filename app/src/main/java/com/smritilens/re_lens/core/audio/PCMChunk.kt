@@ -1,4 +1,4 @@
-package com.smritilens.re_lens.feature.conversation.audio
+package com.smritilens.re_lens.core.audio
 
 /**
  * One immutable slice of captured audio.

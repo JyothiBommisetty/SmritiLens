@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `XXXXXXXX` ("Milestone 3 - Task 3.2: Vosk Speech Recognition Engine"). Items that are not implemented are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `e05c9b7` ("Milestone 3 - Task 3.2: Vosk Speech Recognition Engine"). Items that are not implemented are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` and `lintDebug` all pass; lint reports version-update notices only, no errors.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -505,7 +505,7 @@ meaningful tests, and an open file-lifecycle debt.
 ## Appendix: git history (evidence of progress)
 
 ```
-XXXXXXXX Milestone 3 - Task 3.2: Vosk Speech Recognition Engine
+e05c9b7 Milestone 3 - Task 3.2: Vosk Speech Recognition Engine
 f44db13 Milestone 3 - Task 3.1: Audio Capture Foundation
 ae0a59a Milestone 2 - Task 2.6: Recognition Engine
 9f8c939 Milestone 2 - Task 2.5: Cosine Similarity Engine

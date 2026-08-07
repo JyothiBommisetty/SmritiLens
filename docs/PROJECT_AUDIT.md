@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `9f8c939` ("Milestone 2 - Task 2.5: Cosine Similarity Engine"). Items that are not implemented are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `26af834` ("Documentation: Fix audit HEAD and appendix hashes for Task 2.5") **plus uncommitted Task 2.6 Recognition Engine work** in the working tree. Items that are not implemented are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` and `lintDebug` all pass; lint reports version-update notices only, no errors.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -72,7 +72,7 @@ Single-module `app` with a conventional Clean Architecture layout.
 | `feature/settings` | Settings/pairing UI | **Placeholder** (stub) |
 | `core/ai/contracts` | `FaceEmbeddingEngine`, `FaceRecognitionEngine`, `SpeechRecognitionEngine`, `SummarizationEngine`, `KeywordExtractionEngine`, `MemorySearchEngine`, `ReminderEngine`, `SyncEngine` | Contracts only |
 | `core/ai/impl` | Real TFLite / Vosk / Gemma / FaceNet-recognition pipelines + model loaders | Real; STT/LLM **unconsumed** |
-| `core/vision` | `FaceDetectionEngine` + `MLKitFaceDetectionEngine`; `FaceCropper` + `FaceCropperImpl` + `FaceCropException`; `FaceEmbeddingEngine` + `TFLiteFaceEmbeddingEngine` + `FaceModelLoader` + `FaceEmbeddingException`; `EmbeddingComparator` + `CosineSimilarityComparator` + `EmbeddingComparisonException`; `model/` (`DetectedFace`, `BoundingBox`, `FaceLandmarks`, `HeadPose`, `AlignedFaceImage`, `FaceCropResult`, `FaceEmbedding`, `FaceEmbeddingResult`, `EmbeddingComparisonResult`) | ML Kit isolated; aligned-face FaceNet embedding (Task 2.4); cosine-similarity comparison (Task 2.5); no Room/UI knowledge; no recognition/matching |
+| `core/vision` | `FaceDetectionEngine` + `MLKitFaceDetectionEngine`; `FaceCropper` + `FaceCropperImpl` + `FaceCropException`; `FaceEmbeddingEngine` + `TFLiteFaceEmbeddingEngine` + `FaceModelLoader` + `FaceEmbeddingException`; `EmbeddingComparator` + `CosineSimilarityComparator` + `EmbeddingComparisonException`; `RecognitionEngine` + `RecognitionEngineImpl` + `RecognitionException`; `model/` (`DetectedFace`, `BoundingBox`, `FaceLandmarks`, `HeadPose`, `AlignedFaceImage`, `FaceCropResult`, `FaceEmbedding`, `FaceEmbeddingResult`, `EmbeddingComparisonResult`, `RecognitionCandidate`, `RecognitionResult`, `RecognitionResultKind`) | ML Kit isolated; aligned-face FaceNet embedding (2.4); cosine-similarity comparison (2.5); recognition engine coordinating components via repositories only (2.6); no Room/UI knowledge |
 | `core/storage` | `FileStorageManager` — single owner of user-media file lifecycle | New abstraction; **not yet migrated** into features |
 | `core/ai/models`, `core/ai/exceptions` | AI result/error DTOs | Typed error hierarchy |
 | `core/common` | `OperationResult`, `Constants` | Utility |
@@ -189,6 +189,15 @@ unconsumed, and Home still shows fake data.
 | `SyncEngine` | `sync` patient/caregiver → `SyncResult` | ✗ **no impl at all** (contract only) |
 
 ### 5.2 Real engines (impl)
+- **Recognition engine** (`core/vision`: `RecognitionEngineImpl` →
+  `FaceEmbeddingEngine` + `EmbeddingComparator` + repositories): orchestrates
+  `AlignedFaceImage` → embed → gallery scan (single pass, fixed top-5
+  per-person candidate table) → threshold decision. Returns `KNOWN`/`UNKNOWN`/
+  `ERROR` with ranked top-5 `RecognitionCandidate`s, `bestMatch`, and
+  `inferenceTimeMillis`. **No unknown-person persistence, no Room writes, no
+  repository mutation** (a later milestone), and no direct DAO access. See
+  `docs/recognition_engine.md`. **Consumed by nothing yet** — foundation for
+  the future recognition screen.
 - **Cosine similarity comparison** (`core/vision`:
   `CosineSimilarityComparator` → `EmbeddingComparator`): compares exactly two
   `FaceEmbedding` vectors — validates size/emptiness/finiteness/magnitude,
@@ -478,6 +487,7 @@ meaningful tests, and an open file-lifecycle debt.
 ## Appendix: git history (evidence of progress)
 
 ```
+XXXXXXXX Milestone 2 - Task 2.6: Recognition Engine
 9f8c939 Milestone 2 - Task 2.5: Cosine Similarity Engine
 7250f57 Milestone 2 - Task 2.4: Face Embedding pipeline
 0da5066 Documentation: Fix audit HEAD and appendix hashes for Task 2.3

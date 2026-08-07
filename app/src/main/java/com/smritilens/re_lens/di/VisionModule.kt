@@ -5,6 +5,8 @@ import com.smritilens.re_lens.core.vision.EmbeddingComparator
 import com.smritilens.re_lens.core.vision.FaceCropper
 import com.smritilens.re_lens.core.vision.FaceCropperImpl
 import com.smritilens.re_lens.core.vision.FaceEmbeddingEngine
+import com.smritilens.re_lens.core.vision.RecognitionEngine
+import com.smritilens.re_lens.core.vision.RecognitionEngineImpl
 import com.smritilens.re_lens.core.vision.TFLiteFaceEmbeddingEngine
 import dagger.Binds
 import dagger.Module
@@ -27,4 +29,9 @@ abstract class VisionModule {
     abstract fun bindEmbeddingComparator(
         impl: CosineSimilarityComparator
     ): EmbeddingComparator
+
+    @Binds
+    abstract fun bindRecognitionEngine(
+        impl: RecognitionEngineImpl
+    ): RecognitionEngine
 }

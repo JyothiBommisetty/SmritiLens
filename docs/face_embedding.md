@@ -108,8 +108,8 @@ inference produced one.
 This engine is the foundation for matching. A later task can:
 
 1. Obtain the query embedding via `FaceEmbeddingEngine.embed(...)`.
-2. Compare it against stored embeddings with cosine similarity:
-   `similarity = (a · b) / (||a|| · ||b||)`.
+2. Compare it against stored embeddings with the cosine-similarity engine
+   (Task 2.5 — `docs/cosine_similarity.md`): `similarity = (a · b) / (||a|| · ||b||)`.
 3. Decide identity with a threshold (e.g. 0.75) and persist results through
    repositories — none of which this task implements.
 

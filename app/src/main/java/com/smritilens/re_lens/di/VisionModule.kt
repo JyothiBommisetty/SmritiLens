@@ -1,5 +1,7 @@
 package com.smritilens.re_lens.di
 
+import com.smritilens.re_lens.core.vision.CosineSimilarityComparator
+import com.smritilens.re_lens.core.vision.EmbeddingComparator
 import com.smritilens.re_lens.core.vision.FaceCropper
 import com.smritilens.re_lens.core.vision.FaceCropperImpl
 import com.smritilens.re_lens.core.vision.FaceEmbeddingEngine
@@ -20,4 +22,9 @@ abstract class VisionModule {
     abstract fun bindFaceEmbeddingEngine(
         impl: TFLiteFaceEmbeddingEngine
     ): FaceEmbeddingEngine
+
+    @Binds
+    abstract fun bindEmbeddingComparator(
+        impl: CosineSimilarityComparator
+    ): EmbeddingComparator
 }

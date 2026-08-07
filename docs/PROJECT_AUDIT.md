@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `7250f57` ("Milestone 2 - Task 2.4: Face Embedding pipeline"). Items that are not implemented are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `53779a7` ("Documentation: Fix audit HEAD and appendix hashes for Task 2.4") **plus uncommitted Task 2.5 Cosine Similarity Engine work** in the working tree. Items that are not implemented are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` and `lintDebug` all pass; lint reports version-update notices only, no errors.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -72,7 +72,7 @@ Single-module `app` with a conventional Clean Architecture layout.
 | `feature/settings` | Settings/pairing UI | **Placeholder** (stub) |
 | `core/ai/contracts` | `FaceEmbeddingEngine`, `FaceRecognitionEngine`, `SpeechRecognitionEngine`, `SummarizationEngine`, `KeywordExtractionEngine`, `MemorySearchEngine`, `ReminderEngine`, `SyncEngine` | Contracts only |
 | `core/ai/impl` | Real TFLite / Vosk / Gemma / FaceNet-recognition pipelines + model loaders | Real; STT/LLM **unconsumed** |
-| `core/vision` | `FaceDetectionEngine` + `MLKitFaceDetectionEngine`; `FaceCropper` + `FaceCropperImpl` + `FaceCropException`; `FaceEmbeddingEngine` + `TFLiteFaceEmbeddingEngine` + `FaceModelLoader` + `FaceEmbeddingException`; `model/` (`DetectedFace`, `BoundingBox`, `FaceLandmarks`, `HeadPose`, `AlignedFaceImage`, `FaceCropResult`, `FaceEmbedding`, `FaceEmbeddingResult`) | ML Kit isolated; aligned-face FaceNet embedding (Task 2.4); no Room/UI knowledge; no recognition/matching |
+| `core/vision` | `FaceDetectionEngine` + `MLKitFaceDetectionEngine`; `FaceCropper` + `FaceCropperImpl` + `FaceCropException`; `FaceEmbeddingEngine` + `TFLiteFaceEmbeddingEngine` + `FaceModelLoader` + `FaceEmbeddingException`; `EmbeddingComparator` + `CosineSimilarityComparator` + `EmbeddingComparisonException`; `model/` (`DetectedFace`, `BoundingBox`, `FaceLandmarks`, `HeadPose`, `AlignedFaceImage`, `FaceCropResult`, `FaceEmbedding`, `FaceEmbeddingResult`, `EmbeddingComparisonResult`) | ML Kit isolated; aligned-face FaceNet embedding (Task 2.4); cosine-similarity comparison (Task 2.5); no Room/UI knowledge; no recognition/matching |
 | `core/storage` | `FileStorageManager` — single owner of user-media file lifecycle | New abstraction; **not yet migrated** into features |
 | `core/ai/models`, `core/ai/exceptions` | AI result/error DTOs | Typed error hierarchy |
 | `core/common` | `OperationResult`, `Constants` | Utility |
@@ -189,6 +189,15 @@ unconsumed, and Home still shows fake data.
 | `SyncEngine` | `sync` patient/caregiver → `SyncResult` | ✗ **no impl at all** (contract only) |
 
 ### 5.2 Real engines (impl)
+- **Cosine similarity comparison** (`core/vision`:
+  `CosineSimilarityComparator` → `EmbeddingComparator`): compares exactly two
+  `FaceEmbedding` vectors — validates size/emptiness/finiteness/magnitude,
+  single-pass `Double`-accumulated cosine similarity, `distance =
+  1 - similarity`, `matched = similarity >= threshold`, typed
+  `EmbeddingComparisonException` on invalid input. Pure math, stateless,
+  zero-allocation; no recognition, no database, no `Person` objects. See
+  `docs/cosine_similarity.md`. **Consumed by nothing yet**; foundation for the
+  future recognition/matching task.
 - **Aligned-face FaceNet embedding** (`core/vision`: `TFLiteFaceEmbeddingEngine`
   → `FaceModelLoader`): consumes the Task 2.3 `AlignedFaceImage` (already
   160×160, upright), builds a `[1,160,160,3]` `FLOAT32` tensor normalized to
@@ -469,6 +478,7 @@ meaningful tests, and an open file-lifecycle debt.
 ## Appendix: git history (evidence of progress)
 
 ```
+XXXXXXXX Milestone 2 - Task 2.5: Cosine Similarity Engine
 7250f57 Milestone 2 - Task 2.4: Face Embedding pipeline
 0da5066 Documentation: Fix audit HEAD and appendix hashes for Task 2.3
 9b80d3f Milestone 2 - Task 2.3: Face Cropper

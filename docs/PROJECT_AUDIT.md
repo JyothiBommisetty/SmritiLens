@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `53779a7` ("Documentation: Fix audit HEAD and appendix hashes for Task 2.4") **plus uncommitted Task 2.5 Cosine Similarity Engine work** in the working tree. Items that are not implemented are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `9f8c939` ("Milestone 2 - Task 2.5: Cosine Similarity Engine"). Items that are not implemented are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` and `lintDebug` all pass; lint reports version-update notices only, no errors.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -478,7 +478,7 @@ meaningful tests, and an open file-lifecycle debt.
 ## Appendix: git history (evidence of progress)
 
 ```
-XXXXXXXX Milestone 2 - Task 2.5: Cosine Similarity Engine
+9f8c939 Milestone 2 - Task 2.5: Cosine Similarity Engine
 7250f57 Milestone 2 - Task 2.4: Face Embedding pipeline
 0da5066 Documentation: Fix audit HEAD and appendix hashes for Task 2.3
 9b80d3f Milestone 2 - Task 2.3: Face Cropper

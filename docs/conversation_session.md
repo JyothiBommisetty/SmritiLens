@@ -39,7 +39,7 @@ ConversationCaptureScreen ──► ConversationCaptureViewModel ──► Conve
 | `ConversationState` | `IDLE → RECORDING ⇄ PAUSED → STOPPED`. |
 | `ConversationEvent` | One-shot notifications: `SessionStarted` / `Paused` / `Resumed` / `Stopped` / `Error(ConversationException)`. |
 | `ConversationException` | Single typed hierarchy for the feature, wrapping recorder failures (`PERMISSION_NOT_GRANTED`, `AUDIO_FOCUS_DENIED`, `INITIALIZATION_FAILURE`, `READ_FAILURE`) and recognizer failures (`RECOGNITION_UNAVAILABLE`, `RECOGNITION_FAILURE`), plus `INVALID_STATE`. |
-| `ConversationController` | `@Singleton` coordinator the UI talks to. Passes `state`/`elapsedMillis` through, assembles `liveTranscript` (finalized segments + live tail), surfaces `errorMessage`, and will host future summarization wiring. |
+| `ConversationController` | `@Singleton` coordinator the UI talks to. Passes `state`/`elapsedMillis` through, assembles `liveTranscript` (finalized segments + live tail), surfaces `errorMessage`, and finalizes each ended session into an immutable `ConversationArtifact` (Task 3.4) emitted on `artifacts` — the future summarization wiring hooks in there. |
 | `TranscriptAssembler` | Internal display-only helper: finals accumulate, a partial replaces only the live tail. |
 
 ## Lifecycle
@@ -118,16 +118,18 @@ which is how pause/resume flow through without touching the engine.
 ## Future summarization integration (not in this task)
 
 ```
-ConversationSession.transcripts ──► ConversationController (already collecting)
-        ├─ filter finals → full transcript text
-        ├─ GemmaSummarizationEngine.summarize(transcript)      (Task 3.4+)
-        ├─ KeywordExtractionEngine.extractKeywords(transcript) (later)
-        └─ persist ConversationSummary → memories              (later, Room)
+ConversationSession.transcripts ──► ConversationController (collecting)
+        └─ ConversationBuilder → ConversationArtifact      (Task 3.4)
+                                        ├─ GemmaSummarizationEngine.summarize(fullTranscript)  (later)
+                                        ├─ KeywordExtractionEngine.extractKeywords(...)         (later)
+                                        └─ persist ConversationSummary → memories              (later, Room)
 ```
 
-The controller already receives every finalized transcript, so the future
-summarization path plugs in there without changing the session. The session
-remains a pure text producer.
+Since Task 3.4 the controller finalizes every ended session (stop **or**
+recognition error) into a completed `ConversationArtifact` on its `artifacts`
+flow — raw transcript plus metadata (see `docs/conversation_artifact.md`). The
+future summarization path consumes `artifacts` without changing the session;
+the session remains a pure text producer.
 
 ## Verification
 

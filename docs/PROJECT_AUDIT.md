@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `7344ba9` ("Milestone 3 - Task 3.3: Conversation Session"). Items that are not implemented are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `XXXXXXXX` ("Milestone 3 - Task 3.4: Conversation Artifact"). Items that are not implemented are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` and `lintDebug` all pass; lint reports version-update notices only, no errors.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -24,26 +24,31 @@ The tree now **compiles**, every implemented feature is reachable through
 navigation, and the recognition feature is fully wired. Remaining gaps are
 capability gaps, not build/reachability gaps:
 
-- **6 of the 15 destinations are still literal one-line stubs**
-  (`Text("X Screen")`) — they are unimplemented by design.
+- **5 of the 15 destinations are still literal one-line stubs**
+  (`Text(text = "... Screen")`) — they are unimplemented by design.
 - **Home still renders hardcoded sample data** (`SAMPLE_POSITIVE_MEMORY`,
   `SAMPLE_NEXT_REMINDER`, `SAMPLE_TODAYS_MEMORIES`), not Room.
 - **Vosk (STT) now runs a real conversation flow, but nothing is persisted or
   summarized.** Task 3.3 added `feature/conversation/session` — a
   `ConversationSession` wiring the Task 3.1 recorder to the Task 3.2 streaming
   `core/speech` engine (`recognize(Flow<PCMChunk>)` → partial/final
-  transcripts) with a live-transcript capture screen. Gemma (summarization) is
-  still consumed nowhere; transcripts are shown and discarded.
+  transcripts) with a live-transcript capture screen. Task 3.4 adds
+  `core/conversation/` — a `ConversationBuilder` that turns each ended session
+  into an immutable `ConversationArtifact` (full transcript + partial history +
+  timing + metadata), emitted by `ConversationController.artifacts`. Gemma
+  (summarization) is still consumed nowhere; artifacts are raw text only,
+  shown nowhere and not persisted.
   `KeywordExtractionEngine`, `MemorySearchEngine`, `ReminderEngine`
   and `SyncEngine` are contract-only (no impl, no Dagger binding).
 - **Orphaned image files** are not cleaned on person deletion / wizard retake /
   recognition snapshots; a `FileStorageManager` abstraction now exists as the
   single future owner of the file lifecycle but has **not yet been migrated**
   into the features.
-- **Tests are concentrated in the AI cores.** 31 pure-JVM unit tests cover the
-  vision core (FaceNet embedding, cosine similarity, recognition engine), the
-  speech core (Task 3.2 streaming engine) and the conversation session (Task
-  3.3 lifecycle/assembly); no Room/DAO/UI tests yet.
+- **Tests are concentrated in the AI/conversation cores.** 52 pure-JVM unit
+  tests cover the vision core (FaceNet embedding, cosine similarity, recognition
+  engine), the speech core (Task 3.2 streaming engine), the conversation session
+  (Task 3.3 lifecycle/assembly), the conversation artifact (Task 3.4 builder)
+  and the conversation controller; no Room/DAO/UI tests yet.
 
 **Top 3 risks:**
 1. **Orphaned AI + data** — STT/LLM engines and 4 of 8 tables are still
@@ -73,7 +78,7 @@ Single-module `app` with a conventional Clean Architecture layout.
 | `feature/faceRegistration` | 5-angle wizard state machine | **Real + DB-derived completion**, resume, retake |
 | `feature/camera` | CameraX preview, ML Kit detection (`feature/camera/analyzer`), validation, capture, embedding persist | **Most complete feature** |
 | `feature/recognition` | "Who Is This?" camera + recognition screen | **Real, compiles, reachable** from Home |
-| `feature/conversation` | Conversation capture & UI | Audio capture (Task 3.1): `feature/conversation/audio/` — `AudioRecorder` + `AudioRecorderImpl` (AudioRecord, focus, off-thread PCM stream), typed `AudioCaptureException`, `AudioCaptureViewModel`, `AudioCaptureScreen`. **Conversation session (Task 3.3)**: `feature/conversation/session/` — `ConversationSession` + `ConversationSessionImpl` (recorder ⇄ recognizer coordination, `ConversationState`, `ConversationEvent`, `ConversationException`, `ConversationController` + `TranscriptAssembler`) and the real `ConversationCaptureScreen` (state, elapsed, live transcript; no summary/keywords); stubs removed |
+| `feature/conversation` | Conversation capture & UI | Audio capture (Task 3.1): `feature/conversation/audio/` — `AudioRecorder` + `AudioRecorderImpl` (AudioRecord, focus, off-thread PCM stream), typed `AudioCaptureException`, `AudioCaptureViewModel`, `AudioCaptureScreen`. **Conversation session (Task 3.3)**: `feature/conversation/session/` — `ConversationSession` + `ConversationSessionImpl` (recorder ⇄ recognizer coordination, `ConversationState`, `ConversationEvent`, `ConversationException`, `ConversationController` + `TranscriptAssembler`) and the real `ConversationCaptureScreen` (state, elapsed, live transcript; no summary/keywords). **Conversation artifact (Task 3.4)**: the controller finalizes each ended session into a `ConversationArtifact` (`core/conversation`) emitted on `artifacts`; stubs removed |
 | `feature/memory` | Memory search & UI | **Placeholder** (stub) |
 | `feature/reminders` | Reminders UI | **Placeholder** (stub) |
 | `feature/emergency` | Emergency UI | **Placeholder** (stub) |
@@ -83,6 +88,7 @@ Single-module `app` with a conventional Clean Architecture layout.
 | `core/vision` | `FaceDetectionEngine` + `MLKitFaceDetectionEngine`; `FaceCropper` + `FaceCropperImpl` + `FaceCropException`; `FaceEmbeddingEngine` + `TFLiteFaceEmbeddingEngine` + `FaceModelLoader` + `FaceEmbeddingException`; `EmbeddingComparator` + `CosineSimilarityComparator` + `EmbeddingComparisonException`; `RecognitionEngine` + `RecognitionEngineImpl` + `RecognitionException`; `model/` (`DetectedFace`, `BoundingBox`, `FaceLandmarks`, `HeadPose`, `AlignedFaceImage`, `FaceCropResult`, `FaceEmbedding`, `FaceEmbeddingResult`, `EmbeddingComparisonResult`, `RecognitionCandidate`, `RecognitionResult`, `RecognitionResultKind`) | ML Kit isolated; aligned-face FaceNet embedding (2.4); cosine-similarity comparison (2.5); recognition engine coordinating components via repositories only (2.6); no Room/UI knowledge |
 | `core/audio` | Shared audio contract: `PCMChunk`, `AudioConfiguration` (16 kHz / mono / PCM-16) | Consumed by the Task 3.1 recorder (`feature/conversation/audio`) and the Task 3.2 recognizer (`core/speech`) |
 | `core/speech` | Streaming speech-to-text: `SpeechRecognitionEngine` + `VoskSpeechRecognitionEngine`, `SpeechModelLoader` + `SpeechModelSource`, `SpeechTranscript`, `SpeechRecognitionResult` (`Partial`/`Final`/`Error`), `SpeechRecognitionException` (typed) | Vosk-backed; consumes `Flow<PCMChunk>` from `core/audio`; loaded model reused, sessions serialized, off-main-thread; **consumed** by the Task 3.3 `ConversationSession` |
+| `core/conversation` | Conversation artifact: `ConversationArtifact` (immutable; id, start/end time, duration, `fullTranscript`, `partialTranscriptHistory`, language, metadata), `ConversationBuilder` (partials → history, finals → transcript, `finish()` returns the artifact), `ConversationLanguage`, `ConversationMetadata`, `ConversationArtifactException` (typed) | Pure text assembly — no summarization/keywords/persistence; **consumed** by the Task 3.4 `ConversationController.artifacts` |
 | `core/storage` | `FileStorageManager` — single owner of user-media file lifecycle | New abstraction; **not yet migrated** into features |
 | `core/ai/models`, `core/ai/exceptions` | AI result/error DTOs | Typed error hierarchy |
 | `core/common` | `OperationResult`, `Constants` | Utility |
@@ -122,7 +128,7 @@ does not compile).
 | 5 | **Face registration wizard** | **Complete** | Real state machine (Capture/Preview, back/next/retake) in `FaceRegistrationUiState` + `FaceRegistrationViewModel`. **Completion is derived from persisted embeddings** (`observeByPersonId`), survives process death (`resumeToFirstUncaptured`), "Next" is gated on the current angle being captured (`CaptureStep.currentStepCaptured`), and `onRetake` deletes the person's captures + embeddings then restarts at FRONT. Progress no longer fake. |
 | 6 | **Camera capture + face detect** | **Complete** | CameraX preview bind, ML Kit `FaceDetector` (FAST + all landmarks), head-pose Euler angles, bounding boxes, permission gate, `STRATEGY_KEEP_ONLY_LATEST`, `Mutex`-serialized per-frame detect, `ImageProxy` always closed. **Capture pipeline:** `FaceCaptureValidator` (no/multiple/too-small face, excessive rotation, missing landmarks) → dedupe via `getByPersonAndAngle` → real photo → `FaceEmbeddingEngine` inference **before** persisting → inserts `FaceCaptureEntity` + `FaceEmbeddingEntity` → `onCaptured`. Rejections surfaced via `errorMessage` snackbar. Image file deleted on embedding failure. **Exception path in `capturePhoto` is swallowed** by `onError = { }` in `CameraPreviewScreen.kt:98`. |
 | 7 | **Face embedding / recognition** | **Complete** | Real `TFLiteFaceEmbeddingEngine` (FaceNet 512-dim, `Dispatchers.Default`) and a **real `FaceRecognitionEngineImpl`** (cosine similarity, injectable threshold 0.75, persists `UnknownPersonEntity`) plus a full `RecognitionViewModel` + `RecognitionScreen` + route. **Compiles and is reachable** from Home "Who Is This?". DI is correct: the threshold is supplied by `AiModule` via a `@Named("faceMatchThreshold")` provider — the earlier bare `Float` constructor parameter made Hilt fail. |
-| 8 | **Conversation** | **Not Started (UI) / Partial (AI)** | `ConversationScreen` = stub; `ConversationViewModel` = `Ready`. **Vosk `SpeechRecognitionEngine` (real impl) and Gemma `SummarizationEngine` (real impl) are bound in `AiModule` but called nowhere.** |
+| 8 | **Conversation** | **Partial** | Real capture flow: `AudioRecorder` (Task 3.1) → streaming Vosk `core/speech` engine (Task 3.2) → `ConversationSession` (Task 3.3, start/pause/resume/stop, live transcript screen) → **`ConversationArtifact` (Task 3.4)** — every ended session is finalized by `ConversationBuilder` and emitted on `ConversationController.artifacts`. **No summarization, keywords or persistence**: Gemma `SummarizationEngine` is still called nowhere and artifacts are discarded. |
 | 9 | **Memory management & search** | **Not Started** | `MemoryScreen` = stub. `MemorySearchEngine` is contract-only (no impl, no Dagger binding). `MemoryRepository` unused. |
 | 10 | **Reminders** | **Not Started** | `RemindersScreen` = stub; `RemindersViewModel` = `Ready`. `ReminderEngine` is contract-only (no impl). No UI entry point. |
 | 11 | **Emergency** | **Not Started** | `EmergencyScreen` = stub; `EmergencyViewModel` = `Ready`. No count/action. |
@@ -209,8 +215,8 @@ unconsumed, and Home still shows fake data.
   `MODEL_LOAD_FAILURE` / `INFERENCE_FAILURE` errors — no fabrication, no text
   processing, no persistence. Pure-JVM tested via internal seams. See
   `docs/speech_recognition.md`. **Consumed** by the Task 3.3
-  `ConversationSession`; the conversation flow still stops at the live
-  transcript (no Gemma yet).
+  `ConversationSession`; the conversation flow finalizes into a
+  `ConversationArtifact` (Task 3.4, no Gemma yet).
 - **Conversation session** (`feature/conversation/session`:
   `ConversationSessionImpl` → `AudioRecorder` + `SpeechRecognitionEngine`):
   coordinates capture ⇄ recognition — `start`/`pause`/`resume`/`stop`,
@@ -221,6 +227,17 @@ unconsumed, and Home still shows fake data.
   path; no main-thread work. Pure-JVM tested (session + controller +
   assembler). See `docs/conversation_session.md`. **No summarization,
   keywords, or persistence** — transcripts are shown and discarded.
+- **Conversation artifact** (`core/conversation`:
+  `ConversationBuilder` → `ConversationArtifact`): per-session assembler that
+  accepts `SpeechTranscript`s (partials → `partialTranscriptHistory`, finals →
+  `fullTranscript`), stamps `startTime`/`endTime`/`durationMillis`, and returns
+  an immutable artifact from `finish()`; typed `ConversationArtifactException`
+  on accept/finish-after-completion and negative durations. Pure-JVM tested via
+  the clock seam. See `docs/conversation_artifact.md`. **Consumed** by
+  `ConversationController` (Task 3.4), which creates a builder per
+  `SessionStarted` and emits the finished artifact on `artifacts` for
+  `SessionStopped` **and** recognition `Error`. **No summarization, keywords,
+  or persistence.**
 - **Recognition engine** (`core/vision`: `RecognitionEngineImpl` →
   `FaceEmbeddingEngine` + `EmbeddingComparator` + repositories): orchestrates
   `AlignedFaceImage` → embed → gallery scan (single pass, fixed top-5
@@ -312,8 +329,8 @@ unconsumed, and Home still shows fake data.
   + status panel + error snackbar), People list/detail/form (Room-backed),
   FaceRegistration wizard (DB-derived), Recognition screen (present, **won't
   compile**).
-- **Placeholder (`"X Screen"`):** Onboarding, Conversation, Memory, Reminders,
-  Emergency, Settings — **6 of the 15 destinations** are stubs.
+- **Placeholder (`"X Screen"`):** Onboarding, Memory, Reminders,
+  Emergency, Settings — **5 of the 15 destinations** are stubs.
 
 | Screen | Real UI | Data-driven | Notes |
 | ---- | ------- | ------------ | ---- |
@@ -327,7 +344,7 @@ unconsumed, and Home still shows fake data.
 | FaceRegistration wizard | ✓ | ✓ persisted embeddings | retake wipes DB rows |
 | CameraPreview | ✓ | ✓ real Room write | error path swallowed |
 | Recognition | ✓ | ✓ Room + engine | reachable via Home "Who Is This?" |
-| Conversation | ✗ stub | ✗ | |
+| Conversation | ✓ capture screen | ✓ session live (not persisted) | start/pause/resume/stop, elapsed, live transcript; artifact produced on stop (Task 3.4) |
 | Memory | ✗ stub | ✗ | |
 | Reminders | ✗ stub | ✗ | |
 | Emergency | ✗ stub | ✗ | |
@@ -337,17 +354,16 @@ unconsumed, and Home still shows fake data.
 
 ## 7. UI Placeholders (expanded detail)
 
-(Placeholder strings are exactly `Text("... Screen")` in each file.)
+(Placeholder strings are exactly `Text(text = "... Screen")` in each file.)
 
 ### 7.1 Placeholders list
 | File | Content |
 |------|--------|
-| `feature/onboarding/OnboardingScreen.kt` | `Text("Onboarding Screen")` |
-| `feature/conversation/ConversationScreen.kt` | `Text("Conversation Screen")` |
-| `feature/memory/MemoryScreen.kt` | `Text("Memory Screen")` |
-| `feature/reminders/RemindersScreen.kt` | `Text("Reminders Screen")` |
-| `feature/emergency/EmergencyScreen.kt` | `Text("Emergency Screen")` |
-| `feature/settings/SettingsScreen.kt` | `Text("Settings Screen")` |
+| `feature/onboarding/OnboardingScreen.kt` | `Text(text = "Onboarding Screen")` |
+| `feature/memory/MemoryScreen.kt` | `Text(text = "Memory Screen")` |
+| `feature/reminders/RemindersScreen.kt` | `Text(text = "Reminders Screen")` |
+| `feature/emergency/EmergencyScreen.kt` | `Text(text = "Emergency Screen")` |
+| `feature/settings/SettingsScreen.kt` | `Text(text = "Settings Screen")` |
 
 ### 7.2 Deficiencies
 - No loading/error/empty states on Home dashboard (single `Dashboard` branch;
@@ -371,7 +387,7 @@ unconsumed, and Home still shows fake data.
 |------|----------|-------|
 | **Orphaned `.jpg` files** on person delete / wizard retake / recognition snapshots (DB rows removed, files never cleaned). `FileStorageManager` abstraction exists but is **not yet migrated** into the feature call sites | High | `PersonDetailViewModel`, `FaceRegistrationViewModel.onRetake`, `RecognitionViewModel`, `core/storage/FileStorageManager.kt` |
 | **Sample data masquerading as real** on Home (`SAMPLE_POSITIVE_MEMORY`/`SAMPLE_NEXT_REMINDER`/`SAMPLE_TODAYS_MEMORIES`) | High | `feature/home/HomeViewModel.kt` |
-| **STT + LLM orphaned** — real Vosk/Gemma engines bound but never called | High | `di/AiModule`, `feature/*` |
+| **STT + LLM orphaned** — real Vosk/Gemma engines bound but never called; the conversation flow stops at a raw `ConversationArtifact` (Task 3.4) with no summarization or persistence | High | `di/AiModule`, `feature/conversation/session`, `core/conversation` |
 | **4 engine capabilities unimplemented** — keyword-extraction, memory-search, reminder, sync (all contract-only, unbindable) | High | `core/ai/contracts` |
 | **4/8 tables are fully dead** (`memories`, `reminders`, `question_logs`, `pair_configs`) | Medium | `data/` |
 | **No tests** beyond the stock 2 (`ExampleUnitTest`, `ExampleInstrumentedTest`) | Medium | `src/test`, `src/androidTest` |
@@ -420,23 +436,25 @@ unconsumed, and Home still shows fake data.
 | 2. Consistency / conventions | **7** | Consistent naming, KDoc, sealed UI-state, per-feature pattern. The `impl` set is now the only engine set (placeholders removed). |
 | 3. Persistence / migration maturity | **7** | v2 schema, complete `MIGRATION_1_2`, converters, schemas committed, real read/write on people/captures/embeddings + aggregation query. Still 4 dead tables + orphaned files (migration to `FileStorageManager` pending) + O(n) scan. |
 | 4. AI / on-device ML | **7** | Face recognition is a real, defensive implementation wired through the stack, builds and is reachable (injectable threshold). STT/LLM real but unconsumed; 4 capabilities are contract-only (no impl, no binding). |
-| 5. UI / design system | **6** | Excellent design system + real Home/Camera/People/Wizard/Recognition UI. But 6/15 screens are stub text and Home still hides Reminders/Settings/Onboarding. |
-| 6. Test coverage | **1** | Only stock `ExampleUnitTest` (`2+2`) and `ExampleInstrumentedTest` (package name). No feature/unit/integration tests — including none for the new validator, dedupe, engine, or migration. |
+| 5. UI / design system | **6** | Excellent design system + real Home/Camera/People/Wizard/Recognition/Conversation UI. But 5/15 screens are stub text and Home still hides Reminders/Settings/Onboarding. |
+| 6. Test coverage | **6** | 52 pure-JVM unit tests across the vision core, speech core, conversation session/controller and conversation artifact builder (Task 3.4). No Room/DAO/UI or instrumented tests yet. |
 | 7. Security / privacy | **5** | No INTERNET is great; embeddings never logged/exposed. But backup-enabled plaintext DB with **empty** exclusion rules includes face data. |
 | 8. Performance | **7** | Camera threading + ImageProxy correctness strong; embedding/recognition off-main; O(n) recognition scan noted; no measurements. |
 | 9. Build / reproducibility | **8** | Pinned versions, config-cache, version catalog, schemas committed. `assembleDebug`, `testDebugUnitTest` and `lintDebug` all green (lint: version-update notices only, no errors). |
 
-**Overall Architecture Score: 6/10** — a stabilization pass closed the
-build/reachability/DI gaps: the tree compiles, People + Recognition are reachable,
+**Overall Architecture Score: 7/10** — a stabilization pass closed the
+build/reachability/DI gaps and the speech/conversation milestones shipped a
+streaming STT engine, a real session coordinator, and the conversation
+artifact: the tree compiles, People + Recognition + Conversation are reachable,
 all implemented engines are injectable, and dead placeholders are gone. Still
-dragged down by unconsumed STT/LLM + dead tables, sample-data Home, zero
-meaningful tests, and an open file-lifecycle debt.
+dragged down by unconsumed STT/LLM + dead tables, sample-data Home, and an open
+file-lifecycle debt.
 
 > Rationale: The architecture shape remains above-average (typed contracts,
 > migration discipline, off-thread AI, defensive recognition, pragmatic design).
-> It is dragged down by: (a) unconsumed STT/LLM + dead tables, (b) zero meaningful
-> tests, (c) sample-data Home, (d) unimplemented product flows (memory, reminders,
-> caregiver/sync).
+> It is dragged down by: (a) unconsumed STT/LLM + dead tables, (b) tests
+> concentrated in the AI/conversation cores with no Room/UI coverage, (c) sample-data
+> Home, (d) unimplemented product flows (memory, reminders, caregiver/sync).
 
 ---
 
@@ -519,6 +537,8 @@ meaningful tests, and an open file-lifecycle debt.
 ## Appendix: git history (evidence of progress)
 
 ```
+XXXXXXXX Milestone 3 - Task 3.4: Conversation Artifact
+8870fba Documentation: Fix audit HEAD and appendix hashes for Task 3.3
 7344ba9 Milestone 3 - Task 3.3: Conversation Session
 e05c9b7 Milestone 3 - Task 3.2: Vosk Speech Recognition Engine
 f44db13 Milestone 3 - Task 3.1: Audio Capture Foundation
@@ -540,16 +560,7 @@ ec62282 Documentation: Project audit with current-state assessment
 ...
 ```
 
-Uncommitted in the working tree at audit time: `feature/recognition/*`,
-`core/ai/impl/FaceRecognitionEngineImpl.kt` + `FaceRecognitionConfig.kt`,
-`FaceEmbeddingDao.getAll()` + repository plumbing, `AiModule.bindFaceRecognitionEngine`
-+ the `@Named("faceMatchThreshold")` threshold provider, Home→People + Home→Recognition
-navigation, the `FileStorageManager` abstraction (`core/storage`,
-`data/local/storage`, `di/StorageModule`), and removal of the throwing placeholder
-engines and unused UI components. The stabilization pass leaves the tree compiling,
-with all implemented features reachable and DI green.
-
-> Audit methodology note: this audit was regenerated against the stabilized
+> Audit methodology note: this audit was regenerated against the Task 3.4
 > working tree and re-verified with `.\gradlew.bat :app:assembleDebug`,
 > `:app:testDebugUnitTest`, and `:app:lintDebug` (all `BUILD SUCCESSFUL`; lint
 > reports version-update notices only).

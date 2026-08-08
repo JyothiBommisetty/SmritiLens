@@ -73,6 +73,7 @@ com.smritilens.re_lens
 │
 ├── data/                     # Data layer
 │   ├── local/                # Room: database, entities, DAOs, converters
+│   ├── mapper/               # MemoryMapper: MemoryDraft ↔ MemoryEntity boundary (Task 4.4)
 │   └── repository/           # Repository implementations (delegate to DAO)
 │
 ├── domain/
@@ -423,12 +424,21 @@ only (`NewerVersionAvailable`, `GradleDependency`, `AndroidGradlePluginVersion`,
   capture, UI, repository access, or fake transcripts.
 - Task 3.1 added `com.google.mediapipe:tasks-genai:0.10.27` (approved): the
   Gemma local-LLM pipeline. `SummarizationEngine` + `GemmaSummarizationEngine`
-  (interface + impl), `GemmaModelLoader` (resolves a model from
+  (interface + impl), `GemmaModelLoader` (resolves a `.gguf` model from
   `filesDir/gemma_model.gguf` or `assets/gemma_model.gguf`, returns
   `null`/typed `ModelNotAvailableError` when absent), real
   `LlmInference.generateResponse` inference on `Dispatchers.Default` (never
   fabricates), parsed `ConversationSummary` result. Bound via `di/AiModule`.
   No UI, repository access, keyword/reminder extraction, or fake summaries.
+- Task 4.4 added **no** dependencies and **no schema change**: the persistence
+  boundary for memories. `data/mapper/MemoryMapper` maps the Task 4.3
+  `MemoryDraft` ↔ `MemoryEntity` field-for-field (title has no Room column —
+  documented, not silently dropped); the existing authoritative
+  `MemoryRepository` / `MemoryRepositoryImpl` / `MemoryDao` are reused verbatim
+  (suspend/Flow, DAO-delegating). Repository failures propagate unchanged per
+  the codebase convention (no new result/error architecture); keywords keep the
+  existing `StringListConverter`. First Room instrumentation test
+  (`MemoryRepositoryInstrumentedTest`, in-memory database, 14 scenarios).
 - No TODOs, no fake implementations, no commented-out code. Placeholder AI
   engines throw `UnsupportedOperationException("Not implemented yet.")`.
 - `domain/usecase` and `core/util` remain reserved empty packages via

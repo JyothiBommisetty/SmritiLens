@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `XXXXXXXX` ("Milestone 3 - Task 3.4: Conversation Artifact"). Items that are not implemented are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `2a64c04` ("Milestone 3 - Task 3.4: Conversation Artifact"). Items that are not implemented are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` and `lintDebug` all pass; lint reports version-update notices only, no errors.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -537,7 +537,7 @@ file-lifecycle debt.
 ## Appendix: git history (evidence of progress)
 
 ```
-XXXXXXXX Milestone 3 - Task 3.4: Conversation Artifact
+2a64c04 Milestone 3 - Task 3.4: Conversation Artifact
 8870fba Documentation: Fix audit HEAD and appendix hashes for Task 3.3
 7344ba9 Milestone 3 - Task 3.3: Conversation Session
 e05c9b7 Milestone 3 - Task 3.2: Vosk Speech Recognition Engine

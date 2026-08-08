@@ -1,6 +1,8 @@
 package com.smritilens.re_lens.di
 
 import com.smritilens.re_lens.core.memory.GemmaSummarizationEngine
+import com.smritilens.re_lens.core.memory.KeywordExtractionEngine
+import com.smritilens.re_lens.core.memory.RuleBasedKeywordExtractionEngine
 import com.smritilens.re_lens.core.memory.SummarizationEngine
 import com.smritilens.re_lens.core.memory.SummaryModelLoader
 import com.smritilens.re_lens.core.memory.SummaryModelSource
@@ -25,4 +27,10 @@ abstract class MemoryModule {
     abstract fun bindSummaryModelSource(
         impl: SummaryModelLoader
     ): SummaryModelSource
+
+    @Binds
+    @Singleton
+    abstract fun bindKeywordExtractionEngine(
+        impl: RuleBasedKeywordExtractionEngine
+    ): KeywordExtractionEngine
 }

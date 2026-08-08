@@ -101,19 +101,23 @@ without the ViewModel having to guess.
 - A negative `AudioRecord.read()` result terminates the session and collapses
   the recorder to `IDLE` (the UI returns to `Stopped`) rather than crashing.
 
-## Vosk integration (Task 3.2, separate)
+## Vosk integration (Task 3.2 / 3.3, separate)
 
 ```
 AudioRecorder.audioStream: Flow<PCMChunk>
+  ▼  ConversationSession (core wiring, Task 3.3)
   ▼  VoskSpeechRecognitionEngine.recognize(audioStream)   (core/speech, Task 3.2)
-Flow<SpeechRecognitionResult>   → transcript → summary (Gemma) → keyword extraction → MemoryEntity
+Flow<SpeechTranscript>   → future: transcript → summary (Gemma) → keyword extraction → MemoryEntity
 ```
 
 The contract shape — a `Flow<PCMChunk>` at 16 kHz mono PCM-16 — was chosen so
 the recognizer subscribes to the stream and calls `AcceptWaveForm` per chunk.
-No change to `AudioRecorder`'s contract is expected. The shared audio value
+No change to `AudioRecorder`'s contract was needed: the Task 3.3
+`ConversationSessionImpl` subscribes `engine.recognize(recorder.audioStream)`
+and pauses/resumes by pausing the recorder itself. The shared audio value
 types live in `core/audio` so both the recorder (`feature/conversation/audio`)
-and the recognizer (`core/speech`) depend on a core package.
+and the recognizer (`core/speech`) depend on a core package. See
+`docs/conversation_session.md`.
 
 ## Verification
 

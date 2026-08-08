@@ -84,22 +84,23 @@ Flow<SpeechRecognitionResult>   → future ConversationController (Task 3.3+)
 A UI would typically render partials as live captioning and swap the last
 partial for the `Final` on each utterance boundary.
 
-## Future ConversationController integration (not in this task)
+## ConversationController integration (Task 3.3)
 
 ```
 AudioCaptureViewModel.stopRecording()        → recorder emits final chunks
 AudioRecorder.audioStream: Flow<PCMChunk>    ─┐
                                             ▼
-ConversationController (Task 3.3+)
-  speechRecognitionEngine.recognize(recorder.audioStream)
-      .filterIsInstance<Final>()             → full transcript
-  → Vosk text → Gemma summarization → keyword extraction → MemoryEntity
+ConversationSession (Task 3.3, feature/conversation/session)
+  speechRecognitionEngine.recognize(recorder.audioStream)  → Flow<SpeechRecognitionResult>
+  → forwards partials + finals → Flow<SpeechTranscript>
+  → ConversationController assembles liveTranscript for the capture screen
+  → future: full transcript → Gemma summarization → keyword extraction → MemoryEntity
 ```
 
-The engine is intentionally a **pure text producer**: the future controller
-wires capture → recognition → understanding, and owns whatever aggregation or
-persistence Milestone 3 later requires. No change to `SpeechRecognitionEngine`
-is expected at that point.
+The engine is intentionally a **pure text producer**: the Task 3.3
+`ConversationSession` wires capture → recognition, and the future controller
+owns whatever aggregation or persistence Milestone 3 later requires. No change
+to `SpeechRecognitionEngine` was needed. See `docs/conversation_session.md`.
 
 ## Testing
 

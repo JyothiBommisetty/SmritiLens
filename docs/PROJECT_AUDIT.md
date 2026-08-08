@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `XXXXXXXX` ("Milestone 4 - Task 4.3: Memory Builder"). Items that are not implemented are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `f5635a4` ("Milestone 4 - Task 4.3: Memory Builder"). Items that are not implemented are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` and `lintDebug` all pass; lint reports version-update notices only, no errors.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -601,7 +601,7 @@ file-lifecycle debt.
 ## Appendix: git history (evidence of progress)
 
 ```
-XXXXXXXX Milestone 4 - Task 4.3: Memory Builder
+f5635a4 Milestone 4 - Task 4.3: Memory Builder
 885f2f9 Milestone 4 - Task 4.2: Keyword Extraction Engine
 3b759b7 Milestone 4 - Task 4.1: Summarization Engine
 acc1ef2 Documentation: Fix audit HEAD and appendix hashes for Task 3.4

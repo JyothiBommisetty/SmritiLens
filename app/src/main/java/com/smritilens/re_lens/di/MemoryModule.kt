@@ -6,6 +6,10 @@ import com.smritilens.re_lens.core.memory.RuleBasedKeywordExtractionEngine
 import com.smritilens.re_lens.core.memory.SummarizationEngine
 import com.smritilens.re_lens.core.memory.SummaryModelLoader
 import com.smritilens.re_lens.core.memory.SummaryModelSource
+import com.smritilens.re_lens.core.memory.builder.MemoryBuilder
+import com.smritilens.re_lens.core.memory.builder.MemoryBuilderImpl
+import com.smritilens.re_lens.core.memory.builder.MemoryIdGenerator
+import com.smritilens.re_lens.core.memory.builder.UuidMemoryIdGenerator
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -33,4 +37,16 @@ abstract class MemoryModule {
     abstract fun bindKeywordExtractionEngine(
         impl: RuleBasedKeywordExtractionEngine
     ): KeywordExtractionEngine
+
+    @Binds
+    @Singleton
+    abstract fun bindMemoryBuilder(
+        impl: MemoryBuilderImpl
+    ): MemoryBuilder
+
+    @Binds
+    @Singleton
+    abstract fun bindMemoryIdGenerator(
+        impl: UuidMemoryIdGenerator
+    ): MemoryIdGenerator
 }

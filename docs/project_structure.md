@@ -439,6 +439,15 @@ only (`NewerVersionAvailable`, `GradleDependency`, `AndroidGradlePluginVersion`,
   the codebase convention (no new result/error architecture); keywords keep the
   existing `StringListConverter`. First Room instrumentation test
   (`MemoryRepositoryInstrumentedTest`, in-memory database, 14 scenarios).
+- Task 4.5 added **no** dependencies and **no schema change**: the memory search
+  engine. `core/memory/search/` `MemorySearchEngine`/`MemorySearchEngineImpl` —
+  a deterministic, read-only search over the existing `MemoryRepository`
+  (`MemorySearchQuery`: text/person/date/keywords/limit, all optional,
+  AND-combined; `personId` filters via `observeByPersonId`, the rest in memory —
+  documented limitation, no DAO access). Case-insensitive, whitespace-normalized
+  matching with a documented weighted ranking (`score desc → dateTime desc →
+  memoryId asc`); typed `MemorySearchException`. Bound in `di/MemoryModule`; 19
+  pure-JVM tests against a fake repository.
 - No TODOs, no fake implementations, no commented-out code. Placeholder AI
   engines throw `UnsupportedOperationException("Not implemented yet.")`.
 - `domain/usecase` and `core/util` remain reserved empty packages via

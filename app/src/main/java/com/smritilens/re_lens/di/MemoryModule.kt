@@ -10,6 +10,8 @@ import com.smritilens.re_lens.core.memory.builder.MemoryBuilder
 import com.smritilens.re_lens.core.memory.builder.MemoryBuilderImpl
 import com.smritilens.re_lens.core.memory.builder.MemoryIdGenerator
 import com.smritilens.re_lens.core.memory.builder.UuidMemoryIdGenerator
+import com.smritilens.re_lens.core.memory.search.MemorySearchEngine
+import com.smritilens.re_lens.core.memory.search.MemorySearchEngineImpl
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -49,4 +51,10 @@ abstract class MemoryModule {
     abstract fun bindMemoryIdGenerator(
         impl: UuidMemoryIdGenerator
     ): MemoryIdGenerator
+
+    @Binds
+    @Singleton
+    abstract fun bindMemorySearchEngine(
+        impl: MemorySearchEngineImpl
+    ): MemorySearchEngine
 }

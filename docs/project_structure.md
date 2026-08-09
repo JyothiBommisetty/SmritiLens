@@ -448,6 +448,21 @@ only (`NewerVersionAvailable`, `GradleDependency`, `AndroidGradlePluginVersion`,
   matching with a documented weighted ranking (`score desc → dateTime desc →
   memoryId asc`); typed `MemorySearchException`. Bound in `di/MemoryModule`; 19
   pure-JVM tests against a fake repository.
+- Task 4.6 added **no** dependencies and **no schema change**: the repeated
+  question detection engine. `core/memory/question/`
+  `RepeatedQuestionDetector`/`RepeatedQuestionDetectorImpl` — a read-only,
+  deterministic engine that detects whether a new question repeats a recent
+  question within a configurable window (default 10 min) at a configurable
+  Jaccard threshold (default 0.5). `QuestionNormalization` (lowercase
+  Locale.ROOT, contraction expansion, punctuation/whitespace cleanup, stop-word
+  removal, no LLM),
+  `RepeatedQuestionResult`, typed `RepeatedQuestionException`
+  (`EmptyQuery`/`InvalidWindow`/`InvalidThreshold`). Queries the existing
+  `QuestionLogRepository` only (times filtered in memory; no DAO bypass);
+  tie-break score → newest timestamp → ascending `questionId`; `repeatCount`
+  read from the matched `QuestionLogEntity.repeatCount`. Bound in
+  `di/MemoryModule`; 24 pure-JVM tests against a fake repository. See
+  `docs/repeated_question_detection.md`.
 - No TODOs, no fake implementations, no commented-out code. Placeholder AI
   engines throw `UnsupportedOperationException("Not implemented yet.")`.
 - `domain/usecase` and `core/util` remain reserved empty packages via

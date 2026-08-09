@@ -10,6 +10,8 @@ import com.smritilens.re_lens.core.memory.builder.MemoryBuilder
 import com.smritilens.re_lens.core.memory.builder.MemoryBuilderImpl
 import com.smritilens.re_lens.core.memory.builder.MemoryIdGenerator
 import com.smritilens.re_lens.core.memory.builder.UuidMemoryIdGenerator
+import com.smritilens.re_lens.core.memory.question.RepeatedQuestionDetector
+import com.smritilens.re_lens.core.memory.question.RepeatedQuestionDetectorImpl
 import com.smritilens.re_lens.core.memory.search.MemorySearchEngine
 import com.smritilens.re_lens.core.memory.search.MemorySearchEngineImpl
 import dagger.Binds
@@ -57,4 +59,10 @@ abstract class MemoryModule {
     abstract fun bindMemorySearchEngine(
         impl: MemorySearchEngineImpl
     ): MemorySearchEngine
+
+    @Binds
+    @Singleton
+    abstract fun bindRepeatedQuestionDetector(
+        impl: RepeatedQuestionDetectorImpl
+    ): RepeatedQuestionDetector
 }

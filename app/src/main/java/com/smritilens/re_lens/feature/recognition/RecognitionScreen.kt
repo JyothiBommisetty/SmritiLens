@@ -44,7 +44,10 @@ import com.smritilens.re_lens.core.ui.theme.Spacing
 import com.smritilens.re_lens.core.vision.model.DetectedFace
 
 @Composable
-fun RecognitionScreen(onBack: () -> Unit) {
+fun RecognitionScreen(
+    onBack: () -> Unit,
+    onStartConversation: (String) -> Unit
+) {
     val viewModel: RecognitionViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsState()
     val detectedFaces by viewModel.detectedFaces.collectAsState()
@@ -89,6 +92,8 @@ fun RecognitionScreen(onBack: () -> Unit) {
                 title = state.personName,
                 subtitle = state.relationship,
                 detail = "Confidence ${state.confidencePercent}% · matched ${state.matchedAngle} angle",
+                personId = state.personId,
+                onStartConversation = onStartConversation,
                 onRetry = viewModel::retry,
                 onBack = onBack
             )
@@ -169,6 +174,8 @@ private fun ResultContent(
     title: String,
     subtitle: String,
     detail: String?,
+    personId: String? = null,
+    onStartConversation: ((String) -> Unit)? = null,
     onRetry: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -209,6 +216,14 @@ private fun ResultContent(
             )
         }
         Spacer(modifier = Modifier.height(Spacing.SM))
+        if (status == ResultKind.RECOGNIZED && personId != null && onStartConversation != null) {
+            PrimaryButton(
+                text = "Start Conversation",
+                onClick = { onStartConversation(personId) },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(Spacing.SM))
+        }
         PrimaryButton(
             text = "Try Again",
             onClick = onRetry,

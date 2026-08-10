@@ -117,9 +117,11 @@ class RecognitionViewModel @Inject constructor(
             _isRecognizing.value = false
             when (result) {
                 is OperationResult.Success -> {
+                    val personId = bestRecognizedPersonId(result.data.recognizedPeople)
                     val recognized = result.data.recognizedPeople.maxByOrNull { it.confidenceScore }
-                    if (recognized != null) {
+                    if (personId != null && recognized != null) {
                         _uiState.value = RecognitionUiState.Recognized(
+                            personId = personId,
                             personName = recognized.name,
                             relationship = recognized.relationship,
                             confidencePercent = recognized.confidenceScore.toPercent(),

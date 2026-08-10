@@ -42,7 +42,7 @@ fun AppNavHost(
             onNavigateToOnboarding = { navController.navigate(OnboardingRoute) },
             onNavigateToPeople = { navController.navigate(PeopleRoute) },
             onNavigateToRecognition = { navController.navigate(RecognitionRoute) },
-            onNavigateToConversation = { navController.navigate(ConversationRoute) },
+            onNavigateToConversation = { navController.navigate(ConversationRoute()) },
             onNavigateToMemory = { navController.navigate(MemoryRoute) },
             onNavigateToReminders = { navController.navigate(RemindersRoute) },
             onNavigateToEmergency = { navController.navigate(EmergencyRoute) },
@@ -85,7 +85,10 @@ fun AppNavHost(
             onCaptured = { navController.popBackStack() }
         )
         recognitionDestination(
-            onBack = { navController.popBackStack() }
+            onBack = { navController.popBackStack() },
+            onStartConversation = { personId ->
+                navController.navigate(ConversationRoute(personId = personId))
+            }
         )
         conversationDestination(
             onBack = { navController.popBackStack() }

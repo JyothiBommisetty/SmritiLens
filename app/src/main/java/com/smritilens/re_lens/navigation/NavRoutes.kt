@@ -39,7 +39,9 @@ data class CameraRoute(
 )
 
 @Serializable
-data object ConversationRoute
+data class ConversationRoute(
+    val personId: String? = null
+)
 
 @Serializable
 data object MemoryRoute

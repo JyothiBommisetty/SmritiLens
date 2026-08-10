@@ -4,9 +4,11 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.smritilens.re_lens.core.conversation.ConversationArtifact
+import com.smritilens.re_lens.core.memory.builder.MemoryBuildMetadata
 import com.smritilens.re_lens.core.memory.pipeline.ConversationMemoryPipeline
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -36,10 +38,13 @@ import kotlinx.coroutines.launch
  */
 @HiltViewModel
 class ConversationCaptureViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
     private val controller: ConversationController,
     private val pipeline: ConversationMemoryPipeline,
     @param:ApplicationContext private val context: Context
 ) : ViewModel() {
+
+    private val personId: String? = savedStateHandle[KEY_PERSON_ID]
 
     private val _uiState = MutableStateFlow<ConversationCaptureState>(
         ConversationCaptureState.PermissionRequired
@@ -118,7 +123,11 @@ class ConversationCaptureViewModel @Inject constructor(
         _processingMemory.value = true
         _memoryMessage.value = SAVING_MEMORY_MESSAGE
         try {
-            _memoryMessage.value = memoryProcessor.process(artifact)
+            _memoryMessage.value = if (personId == null) {
+                memoryProcessor.process(artifact)
+            } else {
+                memoryProcessor.process(artifact, MemoryBuildMetadata(personId = personId))
+            }
         } finally {
             _processingMemory.value = false
         }
@@ -146,5 +155,6 @@ class ConversationCaptureViewModel @Inject constructor(
 
     private companion object {
         const val SAVING_MEMORY_MESSAGE = "Saving memory..."
+        const val KEY_PERSON_ID = "personId"
     }
 }

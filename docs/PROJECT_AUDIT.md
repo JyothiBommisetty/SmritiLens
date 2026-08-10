@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `27ef926` (Task 5.4 — Patient Reminders). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `eafcd85` (Task 5.5 — Caregiver Review of Unknown People). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` and `lintDebug` all pass; lint reports version-update notices only, no errors.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -716,6 +716,7 @@ file-lifecycle debt.
 ## Appendix: git history (evidence of progress)
 
 ```
+eafcd85 Task 5.5: Caregiver Review of Unknown People
 27ef926 Task 5.4: Patient Reminders
 d96a268 Task 5.3: Conversation Person Resolution
 dd02432 Task 5.2: Patient Memory Search UI

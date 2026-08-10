@@ -3,6 +3,8 @@ package com.smritilens.re_lens.feature.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.smritilens.re_lens.core.model.ReminderStatus
+import com.smritilens.re_lens.data.local.entity.MemoryEntity
+import com.smritilens.re_lens.domain.repository.MemoryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -10,13 +12,27 @@ import java.time.format.TextStyle
 import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 
+/**
+ * Builds the dashboard from two live inputs: a 60-second clock and the persisted
+ * [MemoryEntity]s observed via [MemoryRepository]. The dashboard is rebuilt on
+ * every clock tick and on every Room change, so a memory saved after a
+ * conversation appears under "Today's memories" without a manual refresh.
+ *
+ * Reminders are not Room-backed yet, so the next-reminder card keeps its
+ * placeholder item; only the memory sections are driven by real data.
+ */
 @HiltViewModel
-class HomeViewModel @Inject constructor() : ViewModel() {
+class HomeViewModel @Inject constructor(
+    private val memoryRepository: MemoryRepository
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow<HomeUiState>(HomeUiState.Loading)
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
@@ -26,22 +42,33 @@ class HomeViewModel @Inject constructor() : ViewModel() {
 
     init {
         viewModelScope.launch {
-            while (true) {
-                _uiState.value = buildDashboard(LocalDateTime.now())
-                delay(CLOCK_TICK_MS)
-            }
+            combine(memoryRepository.observeAll(), clockTicker()) { memories, _ -> memories }
+                .collect { memories ->
+                    _uiState.value = buildDashboard(LocalDateTime.now(), memories)
+                }
         }
     }
 
-    private fun buildDashboard(now: LocalDateTime): HomeUiState.Dashboard =
+    /** Emits immediately, then every [CLOCK_TICK_MS]; drives the clock fields. */
+    private fun clockTicker(): Flow<Unit> = flow {
+        while (true) {
+            emit(Unit)
+            delay(CLOCK_TICK_MS)
+        }
+    }
+
+    private fun buildDashboard(
+        now: LocalDateTime,
+        memories: List<MemoryEntity>
+    ): HomeUiState.Dashboard =
         HomeUiState.Dashboard(
             greeting = greetingFor(now),
             currentDay = now.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault()),
             currentDate = now.format(dateFormatter),
             currentTime = now.format(timeFormatter),
-            positiveMemory = SAMPLE_POSITIVE_MEMORY,
+            positiveMemory = HomeMemoryMapper.positiveMemory(memories, FALLBACK_POSITIVE_MEMORY),
             nextReminder = SAMPLE_NEXT_REMINDER,
-            todaysMemories = SAMPLE_TODAYS_MEMORIES
+            todaysMemories = HomeMemoryMapper.todaysMemories(memories, now.toLocalDate())
         )
 
     private fun greetingFor(now: LocalDateTime): String = when (now.hour) {
@@ -56,27 +83,12 @@ class HomeViewModel @Inject constructor() : ViewModel() {
         const val DATE_PATTERN = "MMMM d"
         const val TIME_PATTERN = "h:mm a"
 
-        const val SAMPLE_POSITIVE_MEMORY = "You spoke with Sarah yesterday."
+        const val FALLBACK_POSITIVE_MEMORY = "No positive memory to share yet."
 
         val SAMPLE_NEXT_REMINDER = HomeUiState.ReminderItem(
             title = "Lisinopril",
             timeText = "6:30 PM",
             status = ReminderStatus.ACTIVE
-        )
-
-        val SAMPLE_TODAYS_MEMORIES = listOf(
-            HomeUiState.MemoryItem(
-                title = "Morning coffee",
-                summary = "A quiet cup of coffee with Rajesh on the balcony.",
-                dateText = "Today",
-                keywords = listOf("coffee", "balcony")
-            ),
-            HomeUiState.MemoryItem(
-                title = "Garden walk",
-                summary = "A slow walk in the garden, feeling the warm sun.",
-                dateText = "Today",
-                keywords = listOf("garden", "walk")
-            )
         )
     }
 }

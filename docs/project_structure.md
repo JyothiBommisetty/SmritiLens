@@ -284,10 +284,15 @@ Design system (Task 1.0) — see `docs/design_system.md` for the full reference
   `Color`, `Typography`, plus design tokens: `Spacing`, `Dimensions`,
   `Elevations`, `CornerRadius`, `AnimationDurations`, `Accessibility`, and
   `TypographyExtensions`.
-- `feature/home` (Task 1.1) — the Home screen is now the patient dashboard
+- `feature/home` (Task 1.1) — the Home screen is the patient dashboard
   (time-based greeting, temporal orientation, positive memory, next reminder,
-  quick actions, today's memories, emergency) rendered with sample data from
-  `HomeViewModel`. It no longer doubles as a component showcase.
+  quick actions, today's memories, emergency). Since Task 5.1 the memory
+  sections are driven by real Room data: `HomeViewModel` observes
+  `MemoryRepository.observeAll()` combined with the per-minute clock, and
+  `HomeMemoryMapper` maps `MemoryEntity`s to dashboard items (title derived
+  from summary; `Today`/`Yesterday`/`MMMM d` dates; newest-first today's
+  memories; newest positive-memory selection with a neutral fallback). The
+  next-reminder card keeps its `SAMPLE_NEXT_REMINDER` placeholder.
 - `feature/people` (Task 1.2) — the People Management module. Feature-scoped
   composables (`PersonCard`, `CaregiverStatusBadge`, `PersonForm`,
   `CaptureFacesSection`, profile placeholder, detail rows) compose the design
@@ -326,9 +331,11 @@ Design system (Task 1.0) — see `docs/design_system.md` for the full reference
 - Manifest: `<application android:name=".MemoryAssistantApplication" .../>`
 - Every feature ships a `@HiltViewModel` (`hiltViewModel()` ready). Wired
   today: `SplashViewModel` (auto-advance), `HomeViewModel` (dashboard clock +
-  samples), the four people ViewModels (list, detail, register, edit),
-  `FaceRegistrationViewModel` (wizard step machine), and `CameraViewModel`
-  (permission + preview states).
+  Room memories via `MemoryRepository`), the four people ViewModels (list,
+  detail, register, edit), `FaceRegistrationViewModel` (wizard step machine),
+  `CameraViewModel` (permission + preview states), and
+  `ConversationCaptureViewModel` (session + artifact → memory processing via
+  `ConversationMemoryProcessor`).
 - `di/DatabaseModule` — Hilt `SingletonComponent` module providing the singleton
   `MemoryAssistantDatabase`, all eight DAOs, the `MIGRATION_1_2` schema
   migration, and `@Binds` bindings from each `data/repository/*Impl` to its
@@ -481,6 +488,26 @@ only (`NewerVersionAvailable`, `GradleDependency`, `AndroidGradlePluginVersion`,
   `durationMillis`, `language`). No deduplication: re-processing the same
   artifact creates two memories (documented future hardening). Bound in
   `di/MemoryModule`; 22 pure-JVM tests against recording fakes. See
+  `docs/conversation_memory_pipeline.md`.
+- Task 5.1 added **no** dependencies and **no schema change**: the patient
+  conversation → memory **end-to-end integration**. `feature/conversation/session`
+  gained `ConversationMemoryProcessor` — a thin, patient-safe `suspend` adapter
+  that forwards a `ConversationArtifact` (with the default `MemoryBuildMetadata`)
+  to the Task 4.7 pipeline and folds the outcome into a fixed message
+  (`"Memory saved"` or a per-stage safe string; `CancellationException`
+  rethrown). `ConversationCaptureViewModel` now injects the pipeline, collects
+  `ConversationController.artifacts`, and emits snackbar-only
+  `"Saving memory..."` / result messages on a separate one-shot
+  `memoryMessage` state (the existing `errorMessage` mechanism is untouched);
+  `ConversationCaptureScreen` shows it through the existing `SnackbarHost`.
+  On Home, `HomeViewModel` injects `MemoryRepository` and rebuilds the dashboard
+  from `observeAll()` combined with the 60 s clock; `feature/home`
+  `HomeMemoryMapper` (pure) maps `MemoryEntity` → `HomeUiState.MemoryItem`
+  (title derived from summary per `MemoryMapper.toDraft`; `Today`/`Yesterday`/
+  `MMMM d` dates; today-filtered, newest-first), and selects the newest positive
+  memory with a neutral fallback. `HomeScreen`/`HomeUiState` unchanged;
+  `SAMPLE_TODAYS_MEMORIES`/`SAMPLE_POSITIVE_MEMORY` removed; `SAMPLE_NEXT_REMINDER`
+  kept. 10 + 10 pure-JVM tests (processor + mapper). See
   `docs/conversation_memory_pipeline.md`.
 - No TODOs, no fake implementations, no commented-out code. Placeholder AI
   engines throw `UnsupportedOperationException("Not implemented yet.")`.

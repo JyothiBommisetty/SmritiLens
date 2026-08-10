@@ -45,6 +45,7 @@ fun ConversationCaptureScreen(onBack: () -> Unit) {
     val elapsedMillis by viewModel.elapsedMillis.collectAsState()
     val liveTranscript by viewModel.liveTranscript.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
+    val memoryMessage by viewModel.memoryMessage.collectAsState()
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -56,6 +57,13 @@ fun ConversationCaptureScreen(onBack: () -> Unit) {
         errorMessage?.let {
             snackbarHostState.showSnackbar(it, duration = SnackbarDuration.Short)
             viewModel.clearError()
+        }
+    }
+
+    LaunchedEffect(memoryMessage) {
+        memoryMessage?.let {
+            snackbarHostState.showSnackbar(it, duration = SnackbarDuration.Short)
+            viewModel.clearMemoryMessage()
         }
     }
 

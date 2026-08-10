@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `5c68aeb` ("Milestone 4 - Task 4.7: Conversation → Memory Pipeline"). Items within 4.7 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `XXXXXXXX` (Task 5.1 — Patient Conversation → Memory End-to-End Integration). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` and `lintDebug` all pass; lint reports version-update notices only, no errors.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -26,8 +26,10 @@ capability gaps, not build/reachability gaps:
 
 - **5 of the 15 destinations are still literal one-line stubs**
   (`Text(text = "... Screen")`) — they are unimplemented by design.
-- **Home still renders hardcoded sample data** (`SAMPLE_POSITIVE_MEMORY`,
-  `SAMPLE_NEXT_REMINDER`, `SAMPLE_TODAYS_MEMORIES`), not Room.
+- **Home's memory sections now read real Room data** (`positiveMemory` and
+  `todaysMemories` come from `MemoryRepository.observeAll()` via the Task 5.1
+  `HomeMemoryMapper`); only the next-reminder card keeps its
+  `SAMPLE_NEXT_REMINDER` placeholder (reminders are not Room-backed yet).
 - **Vosk (STT) now runs a real conversation flow that is summarized and
   keyword-extracted, but nothing is persisted.** Task 3.3 added
   `feature/conversation/session` — a `ConversationSession` wiring the Task 3.1
@@ -73,12 +75,19 @@ capability gaps, not build/reachability gaps:
   (`SUMMARIZATION`/`KEYWORD_EXTRACTION`/`MEMORY_BUILD`/`PERSISTENCE`) that
   preserves the original `cause`, and propagating cancellation unchanged
   (22 pure-JVM tests).
-  The engines,
-  the builder and the pipeline are bound in `MemoryModule` but **not yet
-  consumed by any screen or use case**; draft → persisted row is proven by an
-  in-memory-Room instrumented
-  test, and search + repeated detection + the pipeline are proven by pure-JVM
-  tests, but no feature calls them yet.
+  **Task 5.1 closes the consumer gap**: `ConversationCaptureViewModel`
+  collects `ConversationController.artifacts` and pushes each completed
+  conversation through a thin patient-safe `ConversationMemoryProcessor`
+  (`feature/conversation/session`) into the existing
+  `ConversationMemoryPipeline` (default `MemoryBuildMetadata()` → unresolved
+  person → `isPendingReview = true`), surfacing `"Saving memory..."` /
+  `"Memory saved"` / stage-safe failures as snackbars on the existing
+  `SnackbarHost`; `HomeViewModel` observes `MemoryRepository.observeAll()`
+  (combined with the 60 s clock) and maps entities to dashboard items through
+  the pure `HomeMemoryMapper` (title derived from summary; `Today`/`Yesterday`/
+  `MMMM d`; today-filtered newest-first; newest positive-memory selection).
+  Search + repeated detection remain bound but
+  unconsumed by any feature.
   `ReminderEngine`
   and `SyncEngine` are contract-only (no impl, no Dagger binding); the
   legacy `core/ai/contracts/MemorySearchEngine` stays contract-only.
@@ -87,15 +96,16 @@ capability gaps, not build/reachability gaps:
   single future owner of the file lifecycle but has **not yet been migrated**
   into the features.
 - **Tests are concentrated in the AI/conversation/memory cores + the first
-  Room instrumentation.** 157 pure-JVM
+  Room instrumentation.** 177 pure-JVM
   unit tests cover the vision core (FaceNet embedding, cosine similarity,
   recognition engine), the speech core (Task 3.2 streaming engine), the
   conversation session (Task 3.3 lifecycle/assembly), the conversation artifact
   (Task 3.4 builder), the conversation controller, the summarization engine
   (Task 4.1), the keyword extraction engine (Task 4.2), the memory builder
   (Task 4.3), the memory search engine (Task 4.5, 19 tests), the repeated
-  question detector (Task 4.6, 24 tests) and the conversation memory pipeline
-  (Task 4.7, 22 tests); the Task 4.4
+  question detector (Task 4.6, 24 tests), the conversation memory pipeline
+  (Task 4.7, 22 tests), the conversation memory processor (Task 5.1, 10 tests)
+  and the home memory mapper (Task 5.1, 10 tests); the Task 4.4
   in-memory-Room instrumented
   test (`MemoryRepositoryInstrumentedTest`, 14 scenarios incl. the 13 required —
   insert/retrieve/update/delete/observe + field-preservation round-trips +
@@ -103,11 +113,14 @@ capability gaps, not build/reachability gaps:
   → MemoryDao → Room`. No UI tests yet.
 
 **Top 3 risks:**
-1. **Orphaned AI + data** — STT/LLM engines and 4 of 8 tables are still
-   unreachable from any screen; the highest-value code is still not shipped.
-2. **Unimplemented product flows** — conversation, memory, reminders,
-   caregiver/sync, and the caregiver review of unknown people are absent, and
-   Home shows fabricated data.
+1. **Orphaned AI + data** — `reminders`, `question_logs` and `pair_configs`
+   (3 of 8 tables) are still unreachable from any screen, and the Task 4.5
+   search + Task 4.6 repeated-question engines are bound but unconsumed;
+   `memories` is now live (written by the conversation flow, read by Home).
+2. **Unimplemented product flows** — memory management/search UI, reminders,
+   caregiver/sync, and the caregiver review of unknown people are absent.
+   Conversation → memory is wired end-to-end and Home reads real memories
+   (only the next-reminder card remains a placeholder).
 3. **Security posture** — `allowBackup="true"` with an **empty** backup-rule
    set (no exclusions) backs up face photos, embeddings, unknown-person
    snapshots and the plaintext DB; there is no `INTERNET` permission, which is
@@ -125,12 +138,12 @@ Single-module `app` with a conventional Clean Architecture layout.
 | `navigation/` | `AppNavHost`, `NavRoutes` (type-safe `@Serializable` routes) | All 15 feature routes registered |
 | `feature/splash` | Splash → Home after 2 s (`Constants.SPLASH_DURATION_MS`) | Real timer state machine |
 | `feature/onboarding` | Onboarding | **Placeholder** (stub) |
-| `feature/home` | Dashboard, clock loop, sample data | UI real, data **sample**; People/Reminders/Settings/Onboarding have no on-screen entry |
+| `feature/home` | Dashboard, clock loop, `HomeMemoryMapper` (Task 5.1) | UI real; memory sections Room-backed via `MemoryRepository.observeAll()` (Task 5.1); next-reminder card still placeholder; Reminders/Settings/Onboarding have no on-screen entry |
 | `feature/people` | People list / detail / register / edit / delete | **Room-backed** — reachable from Home "Family & Friends" |
 | `feature/faceRegistration` | 5-angle wizard state machine | **Real + DB-derived completion**, resume, retake |
 | `feature/camera` | CameraX preview, ML Kit detection (`feature/camera/analyzer`), validation, capture, embedding persist | **Most complete feature** |
 | `feature/recognition` | "Who Is This?" camera + recognition screen | **Real, compiles, reachable** from Home |
-| `feature/conversation` | Conversation capture & UI | Audio capture (Task 3.1): `feature/conversation/audio/` — `AudioRecorder` + `AudioRecorderImpl` (AudioRecord, focus, off-thread PCM stream), typed `AudioCaptureException`, `AudioCaptureViewModel`, `AudioCaptureScreen`. **Conversation session (Task 3.3)**: `feature/conversation/session/` — `ConversationSession` + `ConversationSessionImpl` (recorder ⇄ recognizer coordination, `ConversationState`, `ConversationEvent`, `ConversationException`, `ConversationController` + `TranscriptAssembler`) and the real `ConversationCaptureScreen` (state, elapsed, live transcript; no summary/keywords). **Conversation artifact (Task 3.4)**: the controller finalizes each ended session into a `ConversationArtifact` (`core/conversation`) emitted on `artifacts`; stubs removed |
+| `feature/conversation` | Conversation capture & UI | Audio capture (Task 3.1): `feature/conversation/audio/` — `AudioRecorder` + `AudioRecorderImpl` (AudioRecord, focus, off-thread PCM stream), typed `AudioCaptureException`, `AudioCaptureViewModel`, `AudioCaptureScreen`. **Conversation session (Task 3.3)**: `feature/conversation/session/` — `ConversationSession` + `ConversationSessionImpl` (recorder ⇄ recognizer coordination, `ConversationState`, `ConversationEvent`, `ConversationException`, `ConversationController` + `TranscriptAssembler`) and the real `ConversationCaptureScreen` (state, elapsed, live transcript; no summary/keywords). **Conversation artifact (Task 3.4)**: the controller finalizes each ended session into a `ConversationArtifact` (`core/conversation`) emitted on `artifacts`; stubs removed. **Conversation → memory (Task 5.1)**: `ConversationCaptureViewModel` collects `artifacts` and runs each artifact through `ConversationMemoryProcessor` → `ConversationMemoryPipeline` → Room, with snackbar-only `"Saving memory..."` / `"Memory saved"` / stage-safe messages on the existing `SnackbarHost` |
 | `feature/memory` | Memory search & UI | **Placeholder** (stub) |
 | `feature/reminders` | Reminders UI | **Placeholder** (stub) |
 | `feature/emergency` | Emergency UI | **Placeholder** (stub) |
@@ -158,11 +171,13 @@ Single-module `app` with a conventional Clean Architecture layout.
 | `domain/repository` | 8 repository interfaces | — |
 | `di` | `AiModule`, `CameraModule`, `DatabaseModule`, `StorageModule`, `VisionModule` | Hilt wiring |
 
-**Still-unused path:** `feature/*` does not touch `MemoryRepository`,
-`ReminderRepository`, `PairConfigRepository`, or `QuestionLogRepository`; the
+**Still-unused path:** `feature/*` does not touch `ReminderRepository`,
+`PairConfigRepository`, or `QuestionLogRepository`; the
 `reminders`, `pair_configs`, and `question_logs` tables have no read
-or write path from any screen, and `memories` is written only through the
-Task 4.4 repository/mapper (no screen or use case calls it yet).
+or write path from any screen. `memories` is now **read** by `feature/home`
+(`observeAll()`, Task 5.1) and **written** by the conversation feature through
+the Task 4.7 pipeline → `MemoryMapper`/`MemoryRepository` (Task 5.1), so the
+`memories` table is live on both sides.
 `UnknownPersonRepository` is written by the
 recognition engine but never read by any screen.
 
@@ -179,12 +194,12 @@ does not compile).
 | - | ------- | ------ | -------------- |
 | 1 | **Splash / App entry** | **Partial** | `SplashViewModel` delays 2 s → `NavigateToHome`; `AppNavHost` pops to Home. Works. But no session/onboarding gate — goes straight Home. |
 | 2 | **Onboarding** | **Not Started** | `OnboardingScreen` = `Text("Onboarding Screen")`; `OnboardingViewModel` holds an empty `Ready` state. No content. Also **no UI entry point** (route registered, Home has no button). |
-| 3 | **Patient dashboard (Home)** | **Partial** | Real dashboard UI (clock loop, greeting, orientation, memory cards, quick actions). **All data is `SAMPLE_POSITIVE_MEMORY` / `SAMPLE_NEXT_REMINDER` / `SAMPLE_TODAYS_MEMORIES` hardcoded in `HomeViewModel`; no Room read.** Quick actions cover Recognition, Conversation, Memory, Emergency and now **People ("Family & Friends")** — Reminders/Settings/Onboarding still have no entry point. |
+| 3 | **Patient dashboard (Home)** | **Partial** | Real dashboard UI (clock loop, greeting, orientation, memory cards, quick actions). **Since Task 5.1 the memory sections are Room-backed**: `HomeViewModel` observes `MemoryRepository.observeAll()` (combined with the 60 s clock) and `HomeMemoryMapper` maps entities to cards (title from summary, `Today`/`Yesterday`/`MMMM d`, newest-first, newest positive memory). Only the **next-reminder card** still uses the `SAMPLE_NEXT_REMINDER` placeholder. Reminders/Settings/Onboarding still have no entry point. |
 | 4 | **People management** | **Complete** | **Now fully Room-backed and reachable.** `PeopleViewModel` maps `observePeopleWithFaceCount()` (real SQL `LEFT JOIN` aggregation — the "registered angles" count is real). `RegisterPersonViewModel.insert()` writes a real `PersonEntity`; `EditPersonViewModel` loads + `update()`s; `PersonDetailViewModel` combines `observePerson` + `observeByPersonId` and `delete()`s (FK CASCADE cleans `face_captures`/`face_embeddings` rows). Reachable from Home via the "Family & Friends" quick action. |
 | 5 | **Face registration wizard** | **Complete** | Real state machine (Capture/Preview, back/next/retake) in `FaceRegistrationUiState` + `FaceRegistrationViewModel`. **Completion is derived from persisted embeddings** (`observeByPersonId`), survives process death (`resumeToFirstUncaptured`), "Next" is gated on the current angle being captured (`CaptureStep.currentStepCaptured`), and `onRetake` deletes the person's captures + embeddings then restarts at FRONT. Progress no longer fake. |
 | 6 | **Camera capture + face detect** | **Complete** | CameraX preview bind, ML Kit `FaceDetector` (FAST + all landmarks), head-pose Euler angles, bounding boxes, permission gate, `STRATEGY_KEEP_ONLY_LATEST`, `Mutex`-serialized per-frame detect, `ImageProxy` always closed. **Capture pipeline:** `FaceCaptureValidator` (no/multiple/too-small face, excessive rotation, missing landmarks) → dedupe via `getByPersonAndAngle` → real photo → `FaceEmbeddingEngine` inference **before** persisting → inserts `FaceCaptureEntity` + `FaceEmbeddingEntity` → `onCaptured`. Rejections surfaced via `errorMessage` snackbar. Image file deleted on embedding failure. **Exception path in `capturePhoto` is swallowed** by `onError = { }` in `CameraPreviewScreen.kt:98`. |
 | 7 | **Face embedding / recognition** | **Complete** | Real `TFLiteFaceEmbeddingEngine` (FaceNet 512-dim, `Dispatchers.Default`) and a **real `FaceRecognitionEngineImpl`** (cosine similarity, injectable threshold 0.75, persists `UnknownPersonEntity`) plus a full `RecognitionViewModel` + `RecognitionScreen` + route. **Compiles and is reachable** from Home "Who Is This?". DI is correct: the threshold is supplied by `AiModule` via a `@Named("faceMatchThreshold")` provider — the earlier bare `Float` constructor parameter made Hilt fail. |
-| 8 | **Conversation** | **Partial** | Real capture flow: `AudioRecorder` (Task 3.1) → streaming Vosk `core/speech` engine (Task 3.2) → `ConversationSession` (Task 3.3, start/pause/resume/stop, live transcript screen) → **`ConversationArtifact` (Task 3.4)** — every ended session is finalized by `ConversationBuilder` and emitted on `ConversationController.artifacts` → **`ConversationSummary` (Task 4.1)** — a `GemmaSummarizationEngine` summarizes the artifact off the main thread → **`KeywordExtractionResult` (Task 4.2)** — a deterministic `RuleBasedKeywordExtractionEngine` extracts typed keywords/entities from the summary → **`MemoryDraft` (Task 4.3)** — a deterministic `MemoryBuilder` combines summary + keywords + metadata into an immutable draft → **`MemoryEntity` (Task 4.4)** — a `MemoryMapper` converts the draft field-for-field and the existing `MemoryRepository`/`MemoryDao` persist it to Room (in-memory-Room instrumented test). **Not wired end-to-end**: engines and the builder are bound in `MemoryModule` but not consumed by any screen, and the repository/mapping path is exercised only by tests. |
+| 8 | **Conversation** | **Partial** | Real capture flow: `AudioRecorder` (Task 3.1) → streaming Vosk `core/speech` engine (Task 3.2) → `ConversationSession` (Task 3.3, start/pause/resume/stop, live transcript screen) → **`ConversationArtifact` (Task 3.4)** — every ended session is finalized by `ConversationBuilder` and emitted on `ConversationController.artifacts` → **`ConversationSummary` (Task 4.1)** — a `GemmaSummarizationEngine` summarizes the artifact off the main thread → **`KeywordExtractionResult` (Task 4.2)** — a deterministic `RuleBasedKeywordExtractionEngine` extracts typed keywords/entities from the summary → **`MemoryDraft` (Task 4.3)** — a deterministic `MemoryBuilder` combines summary + keywords + metadata into an immutable draft → **`MemoryEntity` (Task 4.4)** — a `MemoryMapper` converts the draft field-for-field and the existing `MemoryRepository`/`MemoryDao` persist it to Room (in-memory-Room instrumented test).   **Wired end-to-end (Task 5.1)**: `ConversationCaptureViewModel` collects `ConversationController.artifacts` and runs each artifact through `ConversationMemoryProcessor` → `ConversationMemoryPipeline` → `MemoryMapper` → `MemoryRepository.insert`, so an ended conversation becomes a persisted memory; snackbar-only messages (`"Saving memory..."`, `"Memory saved"`, stage-safe failures) reuse the existing `SnackbarHost`. |
 | 9 | **Memory management & search** | **Not Started** | `MemoryScreen` = stub. The Task 4.5 `core/memory/search` engine is a real, bound, repository-backed search implementation (19 pure-JVM tests) but no screen or ViewModel calls it; the Task 4.6 `core/memory/question` repeated-question detector (24 pure-JVM tests) is likewise bound but unconsumed; the legacy `MemorySearchEngine` contract stays contract-only. `MemoryRepository` + `QuestionLogRepository` still unused by any feature. |
 | 10 | **Reminders** | **Not Started** | `RemindersScreen` = stub; `RemindersViewModel` = `Ready`. `ReminderEngine` is contract-only (no impl). No UI entry point. |
 | 11 | **Emergency** | **Not Started** | `EmergencyScreen` = stub; `EmergencyViewModel` = `Ready`. No count/action. |
@@ -483,7 +498,7 @@ unconsumed, and Home still shows fake data.
 | ---- | ------- | ------------ | ---- |
 | Splash | ✓ | ✓ timer | |
 | Onboarding | ✗ stub | ✗ | no entry point |
-| Home | ✓ dashboard | **sample** | no Reminders/Settings/Onboarding entry |
+| Home | ✓ dashboard | ✓ Room memories (Task 5.1) | next-reminder card placeholder; no Reminders/Settings/Onboarding entry |
 | PeopleList | ✓ | ✓ Room (face-count JOIN) | reachable via Home "Family & Friends" |
 | PersonDetail | ✓ | ✓ Room + capture count | delete cascades DB rows |
 | RegisterPerson | ✓ | ✓ Room insert | |
@@ -491,7 +506,7 @@ unconsumed, and Home still shows fake data.
 | FaceRegistration wizard | ✓ | ✓ persisted embeddings | retake wipes DB rows |
 | CameraPreview | ✓ | ✓ real Room write | error path swallowed |
 | Recognition | ✓ | ✓ Room + engine | reachable via Home "Who Is This?" |
-| Conversation | ✓ capture screen | ✓ session live (not persisted) | start/pause/resume/stop, elapsed, live transcript; artifact produced on stop (Task 3.4) |
+| Conversation | ✓ capture screen | ✓ session live + memory persisted (Task 5.1) | start/pause/resume/stop, elapsed, live transcript; artifact → pipeline → Room on stop (Task 5.1) |
 | Memory | ✗ stub | ✗ | |
 | Reminders | ✗ stub | ✗ | |
 | Emergency | ✗ stub | ✗ | |
@@ -533,9 +548,8 @@ unconsumed, and Home still shows fake data.
 | Debt | Severity | Where |
 |------|----------|-------|
 | **Orphaned `.jpg` files** on person delete / wizard retake / recognition snapshots (DB rows removed, files never cleaned). `FileStorageManager` abstraction exists but is **not yet migrated** into the feature call sites | High | `PersonDetailViewModel`, `FaceRegistrationViewModel.onRetake`, `RecognitionViewModel`, `core/storage/FileStorageManager.kt` |
-| **Sample data masquerading as real** on Home (`SAMPLE_POSITIVE_MEMORY`/`SAMPLE_NEXT_REMINDER`/`SAMPLE_TODAYS_MEMORIES`) | High | `feature/home/HomeViewModel.kt` |
-| **Conversation → memory orchestration has no caller** — Task 4.7's `ConversationMemoryPipeline` (artifact → summarize → extract → build → `MemoryMapper` → `MemoryRepository.insert`) exists and is bound, but no screen/use case invokes it yet; the conversation flow still stops at the artifact | High | `core/memory/pipeline`, `di/MemoryModule`, `feature/conversation/session`, `core/conversation`, `core/memory`, `data/mapper` |
-| **`memories` table is write-only-by-tests** — Task 4.4 persists via the repository but no screen/use case reads or writes memories | Medium | `data/mapper`, `data/repository/MemoryRepositoryImpl`, `feature/home` (sample data) |
+| **Next-reminder card still placeholder** on Home (`SAMPLE_NEXT_REMINDER`); reminders are not Room-backed yet | Medium | `feature/home/HomeViewModel.kt` |
+| **Artifact processing is tied to the conversation screen lifetime** — Task 5.1 collects `ConversationController.artifacts` inside `ConversationCaptureViewModel` (`replay = 0`, `DROP_OLDEST`); an artifact emitted after the collector is cancelled cannot be recovered by this UI consumer, and an in-flight pipeline run is cancelled when the ViewModel is cleared. Background durable processing is documented future work, not solved | Medium | `feature/conversation/session/ConversationCaptureViewModel.kt`, `ConversationController` |
 | **2 engine capabilities unimplemented** — reminder and sync (no impl, unbindable; the old `core/ai` keyword/search contracts are further shadowed by real `core/memory` engines) | High | `core/ai/contracts`, `core/ai/models`, `core/ai/exceptions` |
 | **4/8 tables are fully dead** (`memories`, `reminders`, `question_logs`, `pair_configs`) | Medium | `data/` |
 | **No tests** beyond the stock 2 (`ExampleUnitTest`, `ExampleInstrumentedTest`) | Medium | `src/test`, `src/androidTest` |
@@ -580,12 +594,12 @@ unconsumed, and Home still shows fake data.
 
 | Dimension | Score | Rationale |
 |-----------|:---:|-----------|
-| 1. Clean layering (feature / domain / data / core / di) | **8** | People, camera, registration and recognition now flow through `domain/repository`; recognition engine consumes 3 repositories. Remaining layering gap: Home still bypasses the data layer with samples. |
+| 1. Clean layering (feature / domain / data / core / di) | **8** | People, camera, registration and recognition flow through `domain/repository`; recognition engine consumes 3 repositories; Home memory sections read `MemoryRepository` and the conversation feature persists via the pipeline → repository (Task 5.1). Remaining layering gap: the next-reminder card still uses a placeholder. |
 | 2. Consistency / conventions | **7** | Consistent naming, KDoc, sealed UI-state, per-feature pattern. The `impl` set is now the only engine set (placeholders removed). |
 | 3. Persistence / migration maturity | **7** | v2 schema, complete `MIGRATION_1_2`, converters, schemas committed, real read/write on people/captures/embeddings + aggregation query. Still 4 dead tables + orphaned files (migration to `FileStorageManager` pending) + O(n) scan. |
 | 4. AI / on-device ML | **7** | Face recognition is a real, defensive implementation wired through the stack, builds and is reachable (injectable threshold). STT/LLM real but unconsumed; 4 capabilities are contract-only (no impl, no binding). |
 | 5. UI / design system | **6** | Excellent design system + real Home/Camera/People/Wizard/Recognition/Conversation UI. But 5/15 screens are stub text and Home still hides Reminders/Settings/Onboarding. |
-| 6. Test coverage | **7** | 157 pure-JVM unit tests across the vision core, speech core, conversation session/controller, conversation artifact builder (Task 3.4), summarization engine (Task 4.1), keyword extraction engine (Task 4.2), memory builder (Task 4.3), memory search engine (Task 4.5, 19 tests), repeated-question detector (Task 4.6, 24 tests) and conversation-memory pipeline (Task 4.7, 22 tests), plus the first Room instrumentation: `MemoryRepositoryInstrumentedTest` (Task 4.4, in-memory Room, 14 scenarios). No UI/Compose tests yet. |
+| 6. Test coverage | **7** | 177 pure-JVM unit tests across the vision core, speech core, conversation session/controller, conversation artifact builder (Task 3.4), summarization engine (Task 4.1), keyword extraction engine (Task 4.2), memory builder (Task 4.3), memory search engine (Task 4.5, 19 tests), repeated-question detector (Task 4.6, 24 tests), conversation-memory pipeline (Task 4.7, 22 tests), conversation memory processor (Task 5.1, 10 tests) and home memory mapper (Task 5.1, 10 tests), plus the first Room instrumentation: `MemoryRepositoryInstrumentedTest` (Task 4.4, in-memory Room, 14 scenarios). No UI/Compose tests yet. |
 | 7. Security / privacy | **5** | No INTERNET is great; embeddings never logged/exposed. But backup-enabled plaintext DB with **empty** exclusion rules includes face data. |
 | 8. Performance | **7** | Camera threading + ImageProxy correctness strong; embedding/recognition off-main; O(n) recognition scan noted; no measurements. |
 | 9. Build / reproducibility | **8** | Pinned versions, config-cache, version catalog, schemas committed. `assembleDebug`, `testDebugUnitTest` and `lintDebug` all green (lint: version-update notices only, no errors). |
@@ -679,10 +693,14 @@ file-lifecycle debt.
   into a persisted memory (summarize → extract → build → `MemoryMapper.toEntity()`
   → `repository.insert()`), with per-stage typed failures and unchanged
   cancellation. Engine-level; feature commit `5c68aeb`.
-- **Next (still the consumer gap):** a screen/use case must collect
-  `ConversationController.artifacts` and call the pipeline (supplying a resolved
-  `MemoryBuildMetadata`); then replace Home sample data with Room reads
-  (`memories + reminders`).
+- **Task 5.1 closes the consumer gap:** the conversation feature collects
+  `ConversationController.artifacts` and pushes each artifact through a thin
+  patient-safe `ConversationMemoryProcessor` into the pipeline (default
+  `MemoryBuildMetadata()`, snackbar-only success/stage-safe messages), and Home
+  replaces its sample memory sections with Room reads via
+  `MemoryRepository.observeAll()` + `HomeMemoryMapper`. Feature commit
+  `XXXXXXXX`; the next-reminder card remains the last sample on Home (reminders
+  are Milestone 2).
 
 **Milestone 2 — Operational household & reminders**
 - Implement `ReminderEngine`, wire scheduling/notification; `reminders` table
@@ -698,6 +716,7 @@ file-lifecycle debt.
 ## Appendix: git history (evidence of progress)
 
 ```
+XXXXXXXX Task 5.1: Patient Conversation → Memory End-to-End Integration
 5c68aeb Task 4.7: Conversation → Memory Pipeline
 c85d1fd Task 4.6: Repeated Question Detection
 c2d66da Milestone 4 - Task 4.5: Memory Search
@@ -729,7 +748,8 @@ ec62282 Documentation: Project audit with current-state assessment
 ...
 ```
 
-> Audit methodology note: this audit was regenerated against the Task 3.4
+> Audit methodology note: this audit was regenerated against the Task 5.1
 > working tree and re-verified with `.\gradlew.bat :app:assembleDebug`,
-> `:app:testDebugUnitTest`, and `:app:lintDebug` (all `BUILD SUCCESSFUL`; lint
-> reports version-update notices only).
+> `:app:testDebugUnitTest`, `:app:compileDebugAndroidTestKotlin`, and
+> `:app:lintDebug` (all `BUILD SUCCESSFUL`; 177 unit tests pass; lint reports
+> version-update notices only).

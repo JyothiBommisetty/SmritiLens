@@ -169,12 +169,106 @@ Coverage includes:
 - deterministic execution order (`summarize → extract → build → insert`)
 - duplicate execution creates two memories (idempotency documented, not solved)
 
-## Future UI integration
+## Patient UI consumer (Task 5.1)
 
-The end-to-end wiring of a real conversation still has one gap: nothing yet
-collects `ConversationController.artifacts` and calls `process`. A future
-consumer (a use case or the conversation feature) will observe that flow, supply
-a resolved `MemoryBuildMetadata`, invoke the pipeline off the main thread, and
-surface `ConversationMemoryPipelineException` (e.g. via the existing snackbar
-error channel). The pipeline is intentionally engine-level so that any such
-consumer can adopt it without touching the orchestrators above.
+Task 5.1 wires the pipeline into the real patient flows. Two consumers exist:
+
+```
+ConversationCaptureViewModel
+        │ collects ConversationController.artifacts
+        ▼
+ConversationMemoryProcessor            (feature/conversation/session)
+        │ calls process(artifact, MemoryBuildMetadata())
+        ▼
+ConversationMemoryPipeline             (core/memory/pipeline, Task 4.7)
+        │ summarize → extract → build → MemoryMapper → repository.insert
+        ▼
+Room (memories)
+
+Room MemoryRepository.observeAll()
+        │
+        ▼
+HomeViewModel (combine with 60 s clock)
+        │
+        ▼
+HomeMemoryMapper                       (feature/home)
+        ▼
+HomeScreen (existing MemoryCard / EmptyState / PositiveMemoryCard)
+```
+
+### Conversation → memory
+
+- `ConversationCaptureViewModel` injects `ConversationMemoryPipeline` and
+  collects `ConversationController.artifacts` for the ViewModel's lifetime.
+- Each completed artifact is handed to `ConversationMemoryProcessor` with the
+  **default** `MemoryBuildMetadata()`. No person resolution is performed, so
+  `personId == null` and `MemoryBuilder` remains authoritative for
+  `isPendingReview = true`. No special UI logic exists for unknown people.
+- The processor is a thin `suspend` adapter: it owns no `CoroutineScope`, maps
+  the outcome to a **patient-safe** message, and never exposes exception
+  details. `CancellationException` is rethrown unchanged.
+- **Snackbar UX (snackbar-only):** the ViewModel emits `"Saving memory..."`,
+  then the processor result. Success → `"Memory saved"`. Failures are mapped per
+  stage, never as raw errors:
+  - `SUMMARIZATION` → `"Memory summarization failed."`
+  - `KEYWORD_EXTRACTION` → `"Memory keyword extraction failed."`
+  - `MEMORY_BUILD` → `"Memory creation failed."`
+  - `PERSISTENCE` → `"Memory could not be saved."`
+  - any other failure → `"Memory could not be saved."`
+- The messages travel on a **separate** `memoryMessage` one-shot state (parallel
+  to `errorMessage`); both reuse the existing `SnackbarHost`, and the existing
+  conversation error snackbar is untouched.
+
+### Lifecycle / flow limitation
+
+- The artifact collector exists only while `ConversationCaptureViewModel`
+  exists; `controller.artifacts` stays `replay = 0`,
+  `extraBufferCapacity = 16`, `DROP_OLDEST` (Task 3.4).
+- An artifact emitted after the collector is cancelled **cannot be recovered**
+  by this UI consumer.
+- An in-flight pipeline operation is cancelled when the ViewModel is cleared
+  (`processingMemory` is always reset in `finally`).
+- Background durable processing (processing artifacts outside the ViewModel's
+  lifetime) is explicitly **future work**; these limitations are not solved by
+  Task 5.1.
+
+### Home consumes real Room memories
+
+- `HomeViewModel` injects `MemoryRepository` and rebuilds the dashboard from
+  `memoryRepository.observeAll()` combined with the existing 60-second clock, so
+  it reacts automatically when Room changes (a conversation just persisted
+  appears under "Today's memories").
+- `HomeMemoryMapper` (pure, no system clock) maps each `MemoryEntity` to a
+  `HomeUiState.MemoryItem`:
+  - **title is derived from the summary** — `MemoryEntity` has no title column,
+    following the established `MemoryMapper.toDraft` convention; no schema
+    change.
+  - `summary`, `keywords` pass through unchanged.
+  - `dateText`: same day → `"Today"`, previous day → `"Yesterday"`, otherwise
+    `MMMM d`.
+  - **today's memories:** `dateTime.toLocalDate() == today`, sorted newest
+    first (deterministic memory-id tiebreaker). An empty day yields
+    `todaysMemories = emptyList()` and HomeScreen's existing `EmptyState`
+    (`"No memories yet"`) renders.
+- **Positive memory:** the newest memory with `isPositiveMemory == true`
+  contributes its summary; when none exists a neutral fallback string is shown —
+  nothing is fabricated.
+- The next-reminder card keeps its placeholder (`SAMPLE_NEXT_REMINDER`);
+  reminders are not Room-backed in this task.
+
+`HomeScreen.kt` and `HomeUiState.kt` are unchanged; only `HomeViewModel` and the
+new pure `HomeMemoryMapper` changed.
+
+### Tests (Task 5.1)
+
+Pure-JVM, `runBlocking` + recording fakes (no `kotlinx-coroutines-test`, no
+mocking framework):
+
+- `feature/conversation/session/ConversationMemoryProcessorTest` — success,
+  all four stage messages, no exception-detail leakage, artifact/metadata
+  forwarding, default metadata, cancellation passthrough, generic fallback.
+- `feature/home/HomeMemoryMapperTest` — entity → item mapping, title from
+  summary, keyword passthrough, `Today`/`Yesterday`/`MMMM d`, today filtering,
+  newest-first ordering, newest-positive selection, fallback when none.
+
+Both consumers change no engine, repository, DAO, Room schema or migration.

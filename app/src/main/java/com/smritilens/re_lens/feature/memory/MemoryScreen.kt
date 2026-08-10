@@ -1,12 +1,128 @@
 package com.smritilens.re_lens.feature.memory
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.smritilens.re_lens.core.ui.components.AppScaffold
+import com.smritilens.re_lens.core.ui.components.EmptyState
+import com.smritilens.re_lens.core.ui.components.LoadingIndicator
+import com.smritilens.re_lens.core.ui.components.MemoryCard
+import com.smritilens.re_lens.core.ui.components.PrimaryButton
+import com.smritilens.re_lens.core.ui.theme.Spacing
+import java.time.LocalDate
 
+/**
+ * Patient-facing memory search screen. The query is entered in a single-line
+ * field and submitted through an explicit "Search" action (button or IME
+ * search key); each result is mapped with [MemoryResultMapper] and rendered
+ * as a [MemoryCard], preserving the engine's ranked order.
+ */
 @Composable
 fun MemoryScreen(onBack: () -> Unit) {
+    val viewModel: MemoryViewModel = hiltViewModel()
+    val query by viewModel.query.collectAsState()
+    val uiState by viewModel.uiState.collectAsState()
+
     AppScaffold(title = "Memory", onBack = onBack) {
-        Text(text = "Memory Screen")
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = Spacing.MD, vertical = Spacing.MD),
+            verticalArrangement = Arrangement.spacedBy(Spacing.MD)
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = viewModel::onQueryChange,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(text = SEARCH_FIELD_LABEL) },
+                placeholder = { Text(text = SEARCH_FIELD_PLACEHOLDER) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { viewModel.search() })
+            )
+            PrimaryButton(
+                text = "Search",
+                onClick = viewModel::search,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = query.isNotBlank()
+            )
+            when (val state = uiState) {
+                MemoryUiState.Idle -> CenteredStateContent {
+                    EmptyState(
+                        title = "Search your memories",
+                        description = "Try a person, place, or keyword."
+                    )
+                }
+
+                MemoryUiState.Loading -> CenteredStateContent {
+                    LoadingIndicator(label = "Searching…")
+                }
+
+                is MemoryUiState.Success -> MemoryResultsList(state, today = LocalDate.now())
+
+                is MemoryUiState.Empty -> CenteredStateContent {
+                    EmptyState(
+                        title = "No memories found",
+                        description = "Try a different search."
+                    )
+                }
+
+                is MemoryUiState.Error -> CenteredStateContent {
+                    EmptyState(title = state.message)
+                }
+            }
+        }
     }
 }
+
+@Composable
+private fun ColumnScope.CenteredStateContent(content: @Composable BoxScope.() -> Unit) {
+    Box(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+        content = content
+    )
+}
+
+@Composable
+private fun ColumnScope.MemoryResultsList(state: MemoryUiState.Success, today: LocalDate) {
+    LazyColumn(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(Spacing.MD)
+    ) {
+        items(items = state.results, key = { it.memory.memoryId }) { result ->
+            val item = MemoryResultMapper.toMemoryItem(result, today)
+            MemoryCard(
+                title = item.title,
+                summary = item.summary,
+                dateText = item.dateText,
+                keywords = item.keywords
+            )
+        }
+    }
+}
+
+private const val SEARCH_FIELD_LABEL = "Search your memories"
+private const val SEARCH_FIELD_PLACEHOLDER = "Try a person, place, or keyword"

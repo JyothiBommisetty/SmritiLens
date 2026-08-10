@@ -92,7 +92,8 @@ com.smritilens.re_lens
 │   │                         #   detection (Task 2.2) + real capture/save (Task 2.3);
 │   │                         #   CameraController boundary
 │   ├── conversation/         # Placeholder screen
-│   ├── memory/               # Placeholder screen
+│   ├── memory/               # Memory search (Task 5.2): text query →
+│   │                         #   MemorySearchEngine → ranked MemoryCards
 │   ├── reminders/            # Placeholder screen
 │   ├── emergency/            # Placeholder screen
 │   └── settings/             # Placeholder screen
@@ -169,7 +170,7 @@ feature/<name>/
 | faceRegistration | `FaceRegistrationWizardRoute(personId, personName)` | Face registration wizard (Task 1.3): 5 capture steps (Front/Left/Right/Up/Down) then preview; placeholder illustrations, returns to Person Detail |
 | camera       | `CameraRoute(personId: String?, captureAngle: String?)` | Camera preview (Task 2.1A): runtime permission, lifecycle binding, `PreviewView`, permission/loading/unavailable states. Task 2.1B: launched from wizard with the capture angle; placeholder Capture returns to the wizard. Task 2.2: live ML Kit face detection with green bounding-box overlay + face status + head-pose debug. Task 2.3: real JPEG capture saved to `filesDir/face_captures/{personId}` + `FaceCaptureEntity` persisted via Room |
 | conversation | `ConversationRoute`| Placeholder, back to Home             |
-| memory       | `MemoryRoute`   | Placeholder, back to Home               |
+| memory       | `MemoryRoute`   | Memory search (Task 5.2): single-line text query → `MemorySearchEngine` (fixed `limit = 50`) → ranked `MemoryCard`s via `MemoryResultMapper`; Idle/Loading/Success/Empty/Error states |
 | reminders    | `RemindersRoute`| Placeholder, back to Home               |
 | emergency    | `EmergencyRoute`| Placeholder, back to Home               |
 | settings     | `SettingsRoute` | Placeholder, back to Home               |
@@ -335,7 +336,8 @@ Design system (Task 1.0) — see `docs/design_system.md` for the full reference
   detail, register, edit), `FaceRegistrationViewModel` (wizard step machine),
   `CameraViewModel` (permission + preview states), and
   `ConversationCaptureViewModel` (session + artifact → memory processing via
-  `ConversationMemoryProcessor`).
+  `ConversationMemoryProcessor`), and `MemoryViewModel` (text search over the
+  `MemorySearchEngine`).
 - `di/DatabaseModule` — Hilt `SingletonComponent` module providing the singleton
   `MemoryAssistantDatabase`, all eight DAOs, the `MIGRATION_1_2` schema
   migration, and `@Binds` bindings from each `data/repository/*Impl` to its
@@ -509,6 +511,21 @@ only (`NewerVersionAvailable`, `GradleDependency`, `AndroidGradlePluginVersion`,
   `SAMPLE_TODAYS_MEMORIES`/`SAMPLE_POSITIVE_MEMORY` removed; `SAMPLE_NEXT_REMINDER`
   kept. 10 + 10 pure-JVM tests (processor + mapper). See
   `docs/conversation_memory_pipeline.md`.
+- Task 5.2 added **no** dependencies and **no schema change**: the patient
+  **memory search UI**. `feature/memory` gained `MemoryUiState`
+  (Idle/Loading/Success/Empty/Error), `MemoryViewModel` (injects the
+  `MemorySearchEngine` interface only — never the repository/DAO/database —
+  and runs a search with a fixed `limit = 50` from an explicit user action;
+  blank queries stay Idle, `CancellationException` rethrown, all other
+  failures folded into safe user-facing messages), `MemoryScreen` (single-line
+  `OutlinedTextField` + `PrimaryButton`/IME-search action, `LoadingIndicator`,
+  `LazyColumn` of `MemoryCard`s preserving engine order, `EmptyState` for
+  Idle/Empty/Error), and the pure `MemoryResultMapper` (`MemorySearchResult`
+  → `MemoryItem` → `MemoryCard`; title derived from summary, `Today`/
+  `Yesterday`/`MMMM d` dates via the same convention as `HomeMemoryMapper`,
+  current date taken as an explicit input for determinism). 8 pure-JVM mapper
+  tests. The Task 4.5 engine is now consumed by a feature. See
+  `docs/memory_search_ui.md`.
 - No TODOs, no fake implementations, no commented-out code. Placeholder AI
   engines throw `UnsupportedOperationException("Not implemented yet.")`.
 - `domain/usecase` and `core/util` remain reserved empty packages via

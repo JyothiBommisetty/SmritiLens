@@ -16,6 +16,7 @@ import com.smritilens.re_lens.feature.recognition.recognitionDestination
 import com.smritilens.re_lens.feature.reminders.remindersDestination
 import com.smritilens.re_lens.feature.settings.settingsDestination
 import com.smritilens.re_lens.feature.splash.splashDestination
+import com.smritilens.re_lens.feature.unknownPeople.unknownPeopleReviewDestination
 
 @Composable
 fun AppNavHost(
@@ -46,7 +47,8 @@ fun AppNavHost(
             onNavigateToMemory = { navController.navigate(MemoryRoute) },
             onNavigateToReminders = { navController.navigate(RemindersRoute) },
             onNavigateToEmergency = { navController.navigate(EmergencyRoute) },
-            onNavigateToSettings = { navController.navigate(SettingsRoute) }
+            onNavigateToSettings = { navController.navigate(SettingsRoute) },
+            onNavigateToUnknownPeopleReview = { navController.navigate(UnknownPeopleReviewRoute) }
         )
         peopleDestination(
             onBack = { navController.popBackStack() },
@@ -103,6 +105,9 @@ fun AppNavHost(
             onBack = { navController.popBackStack() }
         )
         settingsDestination(
+            onBack = { navController.popBackStack() }
+        )
+        unknownPeopleReviewDestination(
             onBack = { navController.popBackStack() }
         )
     }

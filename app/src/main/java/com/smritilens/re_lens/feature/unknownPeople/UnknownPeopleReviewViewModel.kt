@@ -1,0 +1,96 @@
+package com.smritilens.re_lens.feature.unknownPeople
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.smritilens.re_lens.core.model.CaregiverStatus
+import com.smritilens.re_lens.domain.repository.UnknownPersonRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * Drives the caregiver review queue from [UnknownPersonRepository.observeAll].
+ * Only UNREVIEWED rows are surfaced; approve/reject persist the new
+ * [CaregiverStatus] through the repository, and the row leaves the queue
+ * automatically when the Room Flow re-emits. No other repository or engine is
+ * touched, and raw exceptions never reach the UI.
+ */
+@HiltViewModel
+class UnknownPeopleReviewViewModel @Inject constructor(
+    private val unknownPersonRepository: UnknownPersonRepository
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow<UnknownPeopleReviewUiState>(
+        UnknownPeopleReviewUiState.Loading
+    )
+    val uiState: StateFlow<UnknownPeopleReviewUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            try {
+                unknownPersonRepository.observeAll().collect { entities ->
+                    val queue = UnknownPeopleReviewMapper.unreviewedQueue(entities)
+                    _uiState.value = if (queue.isEmpty()) {
+                        UnknownPeopleReviewUiState.Empty
+                    } else {
+                        UnknownPeopleReviewUiState.Ready(queue.map(UnknownPeopleReviewMapper::toItem))
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.value = UnknownPeopleReviewUiState.Error(UNABLE_TO_LOAD_MESSAGE)
+            }
+        }
+    }
+
+    /** Approves [unknownPersonId], persisting the caregiver label/relationship. */
+    fun approve(unknownPersonId: String, label: String?, relationship: String?) {
+        viewModelScope.launch {
+            try {
+                val entity = unknownPersonRepository.getById(unknownPersonId)
+                    ?: return@launch
+                if (entity.caregiverStatus != CaregiverStatus.UNREVIEWED) return@launch
+                unknownPersonRepository.update(
+                    entity.copy(
+                        caregiverStatus = CaregiverStatus.APPROVED,
+                        caregiverLabel = label?.takeIf { it.isNotBlank() },
+                        caregiverRelationship = relationship?.takeIf { it.isNotBlank() }
+                    )
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.value = UnknownPeopleReviewUiState.Error(UNABLE_TO_APPROVE_MESSAGE)
+            }
+        }
+    }
+
+    /** Rejects [unknownPersonId], preserving any existing label/relationship. */
+    fun reject(unknownPersonId: String) {
+        viewModelScope.launch {
+            try {
+                val entity = unknownPersonRepository.getById(unknownPersonId)
+                    ?: return@launch
+                if (entity.caregiverStatus != CaregiverStatus.UNREVIEWED) return@launch
+                unknownPersonRepository.update(
+                    entity.copy(caregiverStatus = CaregiverStatus.REJECTED)
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.value = UnknownPeopleReviewUiState.Error(UNABLE_TO_REJECT_MESSAGE)
+            }
+        }
+    }
+
+    private companion object {
+        const val UNABLE_TO_LOAD_MESSAGE = "Unable to load unknown people."
+        const val UNABLE_TO_APPROVE_MESSAGE = "Unable to approve this person."
+        const val UNABLE_TO_REJECT_MESSAGE = "Unable to reject this person."
+    }
+}

@@ -36,7 +36,8 @@ fun HomeScreen(
     onNavigateToMemory: () -> Unit,
     onNavigateToReminders: () -> Unit,
     onNavigateToEmergency: () -> Unit,
-    onNavigateToSettings: () -> Unit
+    onNavigateToSettings: () -> Unit,
+    onNavigateToUnknownPeopleReview: () -> Unit
 ) {
     val viewModel: HomeViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsState()
@@ -53,7 +54,8 @@ fun HomeScreen(
             onNavigateToConversation = onNavigateToConversation,
             onNavigateToMemory = onNavigateToMemory,
             onNavigateToReminders = onNavigateToReminders,
-            onNavigateToEmergency = onNavigateToEmergency
+            onNavigateToEmergency = onNavigateToEmergency,
+            onNavigateToUnknownPeopleReview = onNavigateToUnknownPeopleReview
         )
     }
 }
@@ -66,7 +68,8 @@ private fun DashboardScreen(
     onNavigateToConversation: () -> Unit,
     onNavigateToMemory: () -> Unit,
     onNavigateToReminders: () -> Unit,
-    onNavigateToEmergency: () -> Unit
+    onNavigateToEmergency: () -> Unit,
+    onNavigateToUnknownPeopleReview: () -> Unit
 ) {
     AppScaffold(title = "Home") {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -133,6 +136,11 @@ private fun DashboardScreen(
                     title = "Emergency",
                     subtitle = "Get help right away",
                     onClick = onNavigateToEmergency
+                )
+                QuickActionButton(
+                    title = "Review Unknown People",
+                    subtitle = "Approve or reject unrecognized faces",
+                    onClick = onNavigateToUnknownPeopleReview
                 )
 
                 SectionHeader(title = "Today's memories")

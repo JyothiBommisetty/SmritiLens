@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `eafcd85` (Task 5.5 — Caregiver Review of Unknown People). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `9e44eb6` (Task 5.6 — Approved Unknown Person Promotion). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` and `lintDebug` all pass; lint reports version-update notices only, no errors.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -710,8 +710,8 @@ file-lifecycle debt.
 - Read path for `unknown_people` + caregiver review flow (`caregiverStatus`,
   `caregiverLabel`), full `SyncEngine`, conflict resolution, plus security
   hardening (backup rules, encryption-at-rest, image-file lifecycle).
-- **Task 5.6 (working tree, uncommitted) — Approved Unknown Person → People
-  promotion:** `feature/unknownPeople` gained an Approved section and "Save as
+- **Task 5.6 — Approved Unknown Person → People promotion (feature commit
+  `9e44eb6`):** `feature/unknownPeople` gained an Approved section and "Save as
   Person". `UnknownPeoplePromotionViewModel` delegates to the JVM-testable
   `UnknownPersonPromoter` (only the four existing repository contracts), which
   guards against case-insensitive duplicate names via a new query-only
@@ -722,15 +722,15 @@ file-lifecycle debt.
   and deletes the unknown row only after all three inserts (see
   `docs/unknown_person_promotion.md`). No schema, migration, dependency or
   navigation change; snackbar-only safe messages; cancellation rethrown.
-  Commit hash TBD (do not fabricate).
+  See `docs/unknown_person_promotion.md`.
 
 ---
 
 ## Appendix: git history (evidence of progress)
 
 ```
+9e44eb6 Task 5.6: Approved Unknown Person Promotion
 eafcd85 Task 5.5: Caregiver Review of Unknown People
-(uncommitted) Task 5.6: Approved Unknown Person → People/Profile Promotion
 27ef926 Task 5.4: Patient Reminders
 d96a268 Task 5.3: Conversation Person Resolution
 dd02432 Task 5.2: Patient Memory Search UI

@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `XXXXXXXX` (Task 5.1 — Patient Conversation → Memory End-to-End Integration). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `ae69b4a` (Task 5.1 — Patient Conversation → Memory End-to-End Integration). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` and `lintDebug` all pass; lint reports version-update notices only, no errors.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -699,7 +699,7 @@ file-lifecycle debt.
   `MemoryBuildMetadata()`, snackbar-only success/stage-safe messages), and Home
   replaces its sample memory sections with Room reads via
   `MemoryRepository.observeAll()` + `HomeMemoryMapper`. Feature commit
-  `XXXXXXXX`; the next-reminder card remains the last sample on Home (reminders
+  `ae69b4a`; the next-reminder card remains the last sample on Home (reminders
   are Milestone 2).
 
 **Milestone 2 — Operational household & reminders**
@@ -716,7 +716,7 @@ file-lifecycle debt.
 ## Appendix: git history (evidence of progress)
 
 ```
-XXXXXXXX Task 5.1: Patient Conversation → Memory End-to-End Integration
+ae69b4a Task 5.1: Patient Conversation → Memory End-to-End Integration
 5c68aeb Task 4.7: Conversation → Memory Pipeline
 c85d1fd Task 4.6: Repeated Question Detection
 c2d66da Milestone 4 - Task 4.5: Memory Search

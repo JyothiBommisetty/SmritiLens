@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `XXXXXXXX` ("Milestone 4 - Task 4.7: Conversation → Memory Pipeline"). Items within 4.7 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `5c68aeb` ("Milestone 4 - Task 4.7: Conversation → Memory Pipeline"). Items within 4.7 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` and `lintDebug` all pass; lint reports version-update notices only, no errors.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -678,7 +678,7 @@ file-lifecycle debt.
   injectable `ConversationMemoryPipeline` that turns a `ConversationArtifact`
   into a persisted memory (summarize → extract → build → `MemoryMapper.toEntity()`
   → `repository.insert()`), with per-stage typed failures and unchanged
-  cancellation. Engine-level; feature commit placeholder `XXXXXXXX`.
+  cancellation. Engine-level; feature commit `5c68aeb`.
 - **Next (still the consumer gap):** a screen/use case must collect
   `ConversationController.artifacts` and call the pipeline (supplying a resolved
   `MemoryBuildMetadata`); then replace Home sample data with Room reads
@@ -698,7 +698,7 @@ file-lifecycle debt.
 ## Appendix: git history (evidence of progress)
 
 ```
-XXXXXXXX Task 4.7: Conversation → Memory Pipeline
+5c68aeb Task 4.7: Conversation → Memory Pipeline
 c85d1fd Task 4.6: Repeated Question Detection
 c2d66da Milestone 4 - Task 4.5: Memory Search
 a39f4ca Milestone 4 - Task 4.4: Memory Repository persistence

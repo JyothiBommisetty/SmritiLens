@@ -2,9 +2,10 @@ package com.smritilens.re_lens.feature.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.smritilens.re_lens.core.model.ReminderStatus
 import com.smritilens.re_lens.data.local.entity.MemoryEntity
+import com.smritilens.re_lens.data.local.entity.ReminderEntity
 import com.smritilens.re_lens.domain.repository.MemoryRepository
+import com.smritilens.re_lens.domain.repository.ReminderRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -21,17 +22,17 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 
 /**
- * Builds the dashboard from two live inputs: a 60-second clock and the persisted
- * [MemoryEntity]s observed via [MemoryRepository]. The dashboard is rebuilt on
- * every clock tick and on every Room change, so a memory saved after a
- * conversation appears under "Today's memories" without a manual refresh.
- *
- * Reminders are not Room-backed yet, so the next-reminder card keeps its
- * placeholder item; only the memory sections are driven by real data.
+ * Builds the dashboard from three live inputs: a 60-second clock, the persisted
+ * [MemoryEntity]s observed via [MemoryRepository], and the persisted
+ * [ReminderEntity]s observed via [ReminderRepository]. The dashboard is rebuilt
+ * on every clock tick and on every Room change, so a memory saved after a
+ * conversation appears under "Today's memories" and a reminder added or updated
+ * by a caregiver refreshes the next-reminder card without a manual refresh.
  */
 @HiltViewModel
 class HomeViewModel @Inject constructor(
-    private val memoryRepository: MemoryRepository
+    private val memoryRepository: MemoryRepository,
+    private val reminderRepository: ReminderRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<HomeUiState>(HomeUiState.Loading)
@@ -42,9 +43,13 @@ class HomeViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            combine(memoryRepository.observeAll(), clockTicker()) { memories, _ -> memories }
-                .collect { memories ->
-                    _uiState.value = buildDashboard(LocalDateTime.now(), memories)
+            combine(
+                memoryRepository.observeAll(),
+                reminderRepository.observeAll(),
+                clockTicker()
+            ) { memories, reminders, _ -> memories to reminders }
+                .collect { (memories, reminders) ->
+                    _uiState.value = buildDashboard(LocalDateTime.now(), memories, reminders)
                 }
         }
     }
@@ -59,7 +64,8 @@ class HomeViewModel @Inject constructor(
 
     private fun buildDashboard(
         now: LocalDateTime,
-        memories: List<MemoryEntity>
+        memories: List<MemoryEntity>,
+        reminders: List<ReminderEntity>
     ): HomeUiState.Dashboard =
         HomeUiState.Dashboard(
             greeting = greetingFor(now),
@@ -67,7 +73,13 @@ class HomeViewModel @Inject constructor(
             currentDate = now.format(dateFormatter),
             currentTime = now.format(timeFormatter),
             positiveMemory = HomeMemoryMapper.positiveMemory(memories, FALLBACK_POSITIVE_MEMORY),
-            nextReminder = SAMPLE_NEXT_REMINDER,
+            nextReminder = HomeReminderMapper.nextReminder(reminders, now)?.let { reminder ->
+                HomeUiState.ReminderItem(
+                    title = reminder.title,
+                    timeText = reminder.reminderTime.format(timeFormatter),
+                    status = reminder.status
+                )
+            },
             todaysMemories = HomeMemoryMapper.todaysMemories(memories, now.toLocalDate())
         )
 
@@ -84,11 +96,5 @@ class HomeViewModel @Inject constructor(
         const val TIME_PATTERN = "h:mm a"
 
         const val FALLBACK_POSITIVE_MEMORY = "No positive memory to share yet."
-
-        val SAMPLE_NEXT_REMINDER = HomeUiState.ReminderItem(
-            title = "Lisinopril",
-            timeText = "6:30 PM",
-            status = ReminderStatus.ACTIVE
-        )
     }
 }

@@ -52,6 +52,7 @@ fun HomeScreen(
             onNavigateToRecognition = onNavigateToRecognition,
             onNavigateToConversation = onNavigateToConversation,
             onNavigateToMemory = onNavigateToMemory,
+            onNavigateToReminders = onNavigateToReminders,
             onNavigateToEmergency = onNavigateToEmergency
         )
     }
@@ -64,6 +65,7 @@ private fun DashboardScreen(
     onNavigateToRecognition: () -> Unit,
     onNavigateToConversation: () -> Unit,
     onNavigateToMemory: () -> Unit,
+    onNavigateToReminders: () -> Unit,
     onNavigateToEmergency: () -> Unit
 ) {
     AppScaffold(title = "Home") {
@@ -87,11 +89,19 @@ private fun DashboardScreen(
                 PositiveMemoryCard(text = state.positiveMemory)
 
                 SectionHeader(title = "Next reminder")
-                ReminderCard(
-                    title = state.nextReminder.title,
-                    timeText = state.nextReminder.timeText,
-                    status = state.nextReminder.status
-                )
+                val nextReminder = state.nextReminder
+                if (nextReminder == null) {
+                    EmptyState(
+                        title = "No upcoming reminders",
+                        description = "New reminders will appear here."
+                    )
+                } else {
+                    ReminderCard(
+                        title = nextReminder.title,
+                        timeText = nextReminder.timeText,
+                        status = nextReminder.status
+                    )
+                }
 
                 SectionHeader(title = "Quick actions", subtitle = "What would you like to do?")
                 QuickActionButton(
@@ -113,6 +123,11 @@ private fun DashboardScreen(
                     title = "Search Memory",
                     subtitle = "Find a past moment",
                     onClick = onNavigateToMemory
+                )
+                QuickActionButton(
+                    title = "Reminders",
+                    subtitle = "See your upcoming reminders",
+                    onClick = onNavigateToReminders
                 )
                 QuickActionButton(
                     title = "Emergency",

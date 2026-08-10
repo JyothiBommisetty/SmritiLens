@@ -11,7 +11,7 @@ sealed interface HomeUiState {
         val currentDate: String,
         val currentTime: String,
         val positiveMemory: String,
-        val nextReminder: ReminderItem,
+        val nextReminder: ReminderItem?,
         val todaysMemories: List<MemoryItem>
     ) : HomeUiState
 

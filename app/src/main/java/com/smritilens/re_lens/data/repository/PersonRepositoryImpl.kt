@@ -22,6 +22,9 @@ class PersonRepositoryImpl @Inject constructor(
     override suspend fun getPerson(personId: String): PersonEntity? =
         personDao.getById(personId)
 
+    override suspend fun getPersonByName(name: String): PersonEntity? =
+        personDao.getByName(name)
+
     override suspend fun insert(person: PersonEntity): Long = personDao.insert(person)
 
     override suspend fun update(person: PersonEntity) = personDao.update(person)

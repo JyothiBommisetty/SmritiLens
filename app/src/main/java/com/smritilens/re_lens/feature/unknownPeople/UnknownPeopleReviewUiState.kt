@@ -8,7 +8,8 @@ sealed interface UnknownPeopleReviewUiState {
     data object Empty : UnknownPeopleReviewUiState
 
     data class Ready(
-        val people: List<UnknownPersonItem>
+        val people: List<UnknownPersonItem>,
+        val approved: List<UnknownPersonItem> = emptyList()
     ) : UnknownPeopleReviewUiState
 
     data class Error(

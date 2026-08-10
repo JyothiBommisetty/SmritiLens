@@ -14,10 +14,11 @@ import kotlinx.coroutines.launch
 
 /**
  * Drives the caregiver review queue from [UnknownPersonRepository.observeAll].
- * Only UNREVIEWED rows are surfaced; approve/reject persist the new
- * [CaregiverStatus] through the repository, and the row leaves the queue
- * automatically when the Room Flow re-emits. No other repository or engine is
- * touched, and raw exceptions never reach the UI.
+ * UNREVIEWED rows form the active review queue; APPROVED rows are exposed
+ * separately so the caregiver can promote them into the people gallery.
+ * Approve/reject persist the new [CaregiverStatus] through the repository, and
+ * the row leaves the queue automatically when the Room Flow re-emits. No other
+ * repository or engine is touched, and raw exceptions never reach the UI.
  */
 @HiltViewModel
 class UnknownPeopleReviewViewModel @Inject constructor(
@@ -34,10 +35,14 @@ class UnknownPeopleReviewViewModel @Inject constructor(
             try {
                 unknownPersonRepository.observeAll().collect { entities ->
                     val queue = UnknownPeopleReviewMapper.unreviewedQueue(entities)
-                    _uiState.value = if (queue.isEmpty()) {
+                    val approved = UnknownPeopleReviewMapper.approvedQueue(entities)
+                    _uiState.value = if (queue.isEmpty() && approved.isEmpty()) {
                         UnknownPeopleReviewUiState.Empty
                     } else {
-                        UnknownPeopleReviewUiState.Ready(queue.map(UnknownPeopleReviewMapper::toItem))
+                        UnknownPeopleReviewUiState.Ready(
+                            people = queue.map(UnknownPeopleReviewMapper::toItem),
+                            approved = approved.map(UnknownPeopleReviewMapper::toItem)
+                        )
                     }
                 }
             } catch (e: CancellationException) {

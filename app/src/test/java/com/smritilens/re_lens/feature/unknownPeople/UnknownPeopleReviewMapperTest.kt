@@ -205,6 +205,43 @@ class UnknownPeopleReviewMapperTest {
         assertEquals(listOf("a", "b"), queue.map { it.unknownPersonId })
     }
 
+    @Test
+    fun approvedQueueRetainsApprovedRows() {
+        val entity = unknownPerson("u-1", status = CaregiverStatus.APPROVED)
+
+        val queue = UnknownPeopleReviewMapper.approvedQueue(listOf(entity))
+
+        assertEquals(listOf("u-1"), queue.map { it.unknownPersonId })
+    }
+
+    @Test
+    fun approvedQueueExcludesUnreviewedAndRejectedRows() {
+        val entities = listOf(
+            unknownPerson("u-1", status = CaregiverStatus.UNREVIEWED),
+            unknownPerson("u-2", status = CaregiverStatus.REJECTED)
+        )
+
+        val queue = UnknownPeopleReviewMapper.approvedQueue(entities)
+
+        assertTrue(queue.isEmpty())
+    }
+
+    @Test
+    fun approvedQueueOrdersNewestFirstWithDeterministicTies() {
+        val sameTime = LocalDateTime.of(2026, 1, 10, 0, 0)
+        val b = unknownPerson(id = "b", createdAt = sameTime, status = CaregiverStatus.APPROVED)
+        val a = unknownPerson(id = "a", createdAt = sameTime, status = CaregiverStatus.APPROVED)
+        val older = unknownPerson(
+            id = "older",
+            createdAt = LocalDateTime.of(2026, 1, 9, 0, 0),
+            status = CaregiverStatus.APPROVED
+        )
+
+        val queue = UnknownPeopleReviewMapper.approvedQueue(listOf(b, older, a))
+
+        assertEquals(listOf("a", "b", "older"), queue.map { it.unknownPersonId })
+    }
+
     private fun expectedDateText(year: Int, month: Int, day: Int): String =
         LocalDateTime.of(year, month, day, 18, 30)
             .format(DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.getDefault()))

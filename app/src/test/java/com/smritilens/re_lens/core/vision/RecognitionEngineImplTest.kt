@@ -228,6 +228,7 @@ class RecognitionEngineImplTest {
             error("Not used.")
         override fun observePerson(personId: String): Flow<PersonEntity?> = error("Not used.")
         override suspend fun getPerson(personId: String): PersonEntity? = error("Not used.")
+        override suspend fun getPersonByName(name: String): PersonEntity? = error("Not used.")
         override suspend fun insert(person: PersonEntity): Long = error("Not used.")
         override suspend fun update(person: PersonEntity) = error("Not used.")
         override suspend fun delete(person: PersonEntity) = error("Not used.")

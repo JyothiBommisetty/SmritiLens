@@ -169,6 +169,7 @@ feature/<name>/
 | people       | `PeopleRoute` / `PersonDetailRoute(personId)` / `RegisterPersonRoute` / `EditPersonRoute(personId)` | People management: list (cards, FAB), detail (edit/delete/capture faces), register + edit forms (validation, sample data) |
 | faceRegistration | `FaceRegistrationWizardRoute(personId, personName)` | Face registration wizard (Task 1.3): 5 capture steps (Front/Left/Right/Up/Down) then preview; placeholder illustrations, returns to Person Detail |
 | camera       | `CameraRoute(personId: String?, captureAngle: String?)` | Camera preview (Task 2.1A): runtime permission, lifecycle binding, `PreviewView`, permission/loading/unavailable states. Task 2.1B: launched from wizard with the capture angle; placeholder Capture returns to the wizard. Task 2.2: live ML Kit face detection with green bounding-box overlay + face status + head-pose debug. Task 2.3: real JPEG capture saved to `filesDir/face_captures/{personId}` + `FaceCaptureEntity` persisted via Room |
+| unknownPeople | `UnknownPeopleReviewRoute` | Caregiver review of unknown people (Task 5.5): UNREVIEWED queue with Approve (optional label/relationship) / Reject. Task 5.6: APPROVED rows listed separately with "Save as Person", which promotes them into `people` + `face_embeddings` + `face_captures` and deletes the unknown row (case-insensitive duplicate guard) |
 | conversation | `ConversationRoute`| Placeholder, back to Home             |
 | memory       | `MemoryRoute`   | Memory search (Task 5.2): single-line text query → `MemorySearchEngine` (fixed `limit = 50`) → ranked `MemoryCard`s via `MemoryResultMapper`; Idle/Loading/Success/Empty/Error states |
 | reminders    | `RemindersRoute`| Placeholder, back to Home               |
@@ -201,8 +202,9 @@ via `composable<Route>` / `navigate(Route)` / `popUpTo<Route>`.
 - `navigation/AppNavHost.kt` — root `NavHost`; start destination is `SplashRoute`.
   Each feature registers its destination(s) via a `NavGraphBuilder` extension;
   the people extension registers four routes (list, detail, register, edit),
-  the face registration extension registers the wizard route, and the camera
-  extension registers the camera preview.
+  the face registration extension registers the wizard route, the camera
+  extension registers the camera preview, and the unknownPeople extension
+  registers the caregiver review screen (`UnknownPeopleReviewRoute`).
 
 ### Launch flow
 
@@ -324,6 +326,20 @@ Design system (Task 1.0) — see `docs/design_system.md` for the full reference
   `CameraController` interface — all CameraX lives behind
   `CameraControllerImpl` and all ML Kit behind the detection engine (see
   `docs/camera_architecture.md`, `docs/face_detection.md`).
+- `feature/unknownPeople` (Tasks 5.4–5.6) — the caregiver review queue for
+  unrecognized faces, read from the `unknown_people` table via
+  `UnknownPersonRepository`. Task 5.5 surfaces only UNREVIEWED rows
+  (`UnknownPeopleReviewViewModel` → `UnknownPeopleReviewMapper.unreviewedQueue`)
+  with Approve (optional label/relationship) / Reject, each persisting the new
+  `CaregiverStatus` through `update()`. Task 5.6 adds an Approved section and a
+  "Save as Person" action: `UnknownPeoplePromotionViewModel` delegates to the
+  JVM-testable `UnknownPersonPromoter`, which checks a case-insensitive
+  duplicate name via `PersonRepository.getPersonByName` (new `COLLATE NOCASE`
+  DAO query), then maps the approved row through `UnknownPersonPromotionMapper`
+  into a `PersonEntity` + `FaceEmbeddingEntity` (embedding reused verbatim,
+  synthesized FRONT angle) + `FaceCaptureEntity`, and only then deletes the
+  unknown row (see `docs/unknown_person_promotion.md`). No schema, migration or
+  navigation change; raw exceptions and embeddings never reach the UI.
 
 ## Dependency Injection
 

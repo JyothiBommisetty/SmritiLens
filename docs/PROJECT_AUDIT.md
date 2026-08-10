@@ -710,6 +710,19 @@ file-lifecycle debt.
 - Read path for `unknown_people` + caregiver review flow (`caregiverStatus`,
   `caregiverLabel`), full `SyncEngine`, conflict resolution, plus security
   hardening (backup rules, encryption-at-rest, image-file lifecycle).
+- **Task 5.6 (working tree, uncommitted) — Approved Unknown Person → People
+  promotion:** `feature/unknownPeople` gained an Approved section and "Save as
+  Person". `UnknownPeoplePromotionViewModel` delegates to the JVM-testable
+  `UnknownPersonPromoter` (only the four existing repository contracts), which
+  guards against case-insensitive duplicate names via a new query-only
+  `PersonDao.getByName(... COLLATE NOCASE ...)` behind
+  `PersonRepository.getPersonByName`, maps the approved row through the pure
+  `UnknownPersonPromotionMapper` into `PersonEntity` + `FaceEmbeddingEntity`
+  (embedding reused verbatim, synthesized FRONT angle) + `FaceCaptureEntity`,
+  and deletes the unknown row only after all three inserts (see
+  `docs/unknown_person_promotion.md`). No schema, migration, dependency or
+  navigation change; snackbar-only safe messages; cancellation rethrown.
+  Commit hash TBD (do not fabricate).
 
 ---
 
@@ -717,6 +730,7 @@ file-lifecycle debt.
 
 ```
 eafcd85 Task 5.5: Caregiver Review of Unknown People
+(uncommitted) Task 5.6: Approved Unknown Person → People/Profile Promotion
 27ef926 Task 5.4: Patient Reminders
 d96a268 Task 5.3: Conversation Person Resolution
 dd02432 Task 5.2: Patient Memory Search UI

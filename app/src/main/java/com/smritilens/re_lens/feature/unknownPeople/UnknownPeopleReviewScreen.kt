@@ -19,10 +19,14 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,11 +51,11 @@ import com.smritilens.re_lens.core.ui.theme.cardBody
 import com.smritilens.re_lens.core.ui.theme.cardTitle
 
 /**
- * Caregiver review queue for unrecognized faces. Shows only UNREVIEWED rows
- * (the rest are filtered in [UnknownPeopleReviewMapper.unreviewedQueue]) and
- * lets the caregiver approve (optionally with a label + relationship) or reject
- * each row. Reviewed rows disappear from the list automatically when the Room
- * Flow re-emits.
+ * Caregiver review queue for unrecognized faces. UNREVIEWED rows form the
+ * active queue (approve/reject via [UnknownPeopleReviewViewModel]); APPROVED
+ * rows are listed separately so the caregiver can promote them into the people
+ * gallery via [UnknownPeoplePromotionViewModel]. Reviewed or promoted rows
+ * disappear from the list automatically when the Room Flow re-emits.
  *
  * The snapshot file is rendered as a safe placeholder: the project has no
  * image-loading infrastructure wired to this screen, so a missing, orphaned or
@@ -60,15 +64,28 @@ import com.smritilens.re_lens.core.ui.theme.cardTitle
  */
 @Composable
 fun UnknownPeopleReviewScreen(onBack: () -> Unit) {
-    val viewModel: UnknownPeopleReviewViewModel = hiltViewModel()
-    val uiState by viewModel.uiState.collectAsState()
+    val reviewViewModel: UnknownPeopleReviewViewModel = hiltViewModel()
+    val promotionViewModel: UnknownPeoplePromotionViewModel = hiltViewModel()
+    val uiState by reviewViewModel.uiState.collectAsState()
+    val promotionMessage by promotionViewModel.promotionMessage.collectAsState()
+    val isPromoting by promotionViewModel.isPromoting.collectAsState()
+
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(promotionMessage) {
+        promotionMessage?.let {
+            snackbarHostState.showSnackbar(it, duration = SnackbarDuration.Short)
+            promotionViewModel.clearPromotionMessage()
+        }
+    }
 
     var selectedId by remember { mutableStateOf<String?>(null) }
     var showApproveDialog by remember { mutableStateOf(false) }
     var showRejectDialog by remember { mutableStateOf(false) }
 
-    val readyPeople = (uiState as? UnknownPeopleReviewUiState.Ready)?.people.orEmpty()
-    val selected = readyPeople.firstOrNull { it.id == selectedId }
+    val ready = uiState as? UnknownPeopleReviewUiState.Ready
+    val selectedUnreviewed = ready?.people?.firstOrNull { it.id == selectedId }
+    val selectedApproved = ready?.approved?.firstOrNull { it.id == selectedId }
 
     AppScaffold(title = "Review Unknown People", onBack = onBack) {
         when (val state = uiState) {
@@ -82,31 +99,45 @@ fun UnknownPeopleReviewScreen(onBack: () -> Unit) {
             is UnknownPeopleReviewUiState.Error -> EmptyState(title = state.message)
 
             is UnknownPeopleReviewUiState.Ready ->
-                if (selected == null) {
-                    ReviewList(people = state.people, onPersonClick = { selectedId = it })
-                } else {
-                    ReviewDetail(
-                        item = selected,
+                when {
+                    selectedUnreviewed != null -> ReviewDetail(
+                        item = selectedUnreviewed,
                         onApprove = { showApproveDialog = true },
                         onReject = { showRejectDialog = true }
                     )
+
+                    selectedApproved != null -> ApprovedDetail(
+                        item = selectedApproved,
+                        isPromoting = isPromoting,
+                        onSave = { promotionViewModel.promote(selectedApproved.id) }
+                    )
+
+                    else -> ReviewTabs(
+                        unreviewed = state.people,
+                        approved = state.approved,
+                        onPersonClick = { selectedId = it }
+                    )
                 }
         }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
     }
 
-    if (showApproveDialog && selected != null) {
+    if (showApproveDialog && selectedUnreviewed != null) {
         ApprovePersonDialog(
-            item = selected,
+            item = selectedUnreviewed,
             onConfirm = { label, relationship ->
                 showApproveDialog = false
                 selectedId = null
-                viewModel.approve(selected.id, label, relationship)
+                reviewViewModel.approve(selectedUnreviewed.id, label, relationship)
             },
             onDismiss = { showApproveDialog = false }
         )
     }
 
-    if (showRejectDialog && selected != null) {
+    if (showRejectDialog && selectedUnreviewed != null) {
         ConfirmationDialog(
             title = "Reject unknown person?",
             message = "Reject this unknown person?",
@@ -114,7 +145,7 @@ fun UnknownPeopleReviewScreen(onBack: () -> Unit) {
             onConfirm = {
                 showRejectDialog = false
                 selectedId = null
-                viewModel.reject(selected.id)
+                reviewViewModel.reject(selectedUnreviewed.id)
             },
             onDismiss = { showRejectDialog = false }
         )
@@ -122,8 +153,9 @@ fun UnknownPeopleReviewScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun ReviewList(
-    people: List<UnknownPeopleReviewUiState.UnknownPersonItem>,
+private fun ReviewTabs(
+    unreviewed: List<UnknownPeopleReviewUiState.UnknownPersonItem>,
+    approved: List<UnknownPeopleReviewUiState.UnknownPersonItem>,
     onPersonClick: (String) -> Unit
 ) {
     LazyColumn(
@@ -136,8 +168,35 @@ private fun ReviewList(
                 subtitle = "Faces that could not be matched yet"
             )
         }
-        items(items = people, key = { it.id }) { item ->
-            UnknownPersonRow(item = item, onClick = { onPersonClick(item.id) })
+        if (unreviewed.isEmpty()) {
+            item {
+                EmptyState(
+                    title = "No unreviewed people",
+                    description = "All captured faces have been reviewed."
+                )
+            }
+        } else {
+            items(items = unreviewed, key = { it.id }) { item ->
+                UnknownPersonRow(item = item, onClick = { onPersonClick(item.id) })
+            }
+        }
+        item {
+            SectionHeader(
+                title = "Approved people",
+                subtitle = "Approved by the caregiver, ready to add"
+            )
+        }
+        if (approved.isEmpty()) {
+            item {
+                EmptyState(
+                    title = "No approved people",
+                    description = "People you approve will appear here."
+                )
+            }
+        } else {
+            items(items = approved, key = { it.id }) { item ->
+                UnknownPersonRow(item = item, trailingText = "Approved", onClick = { onPersonClick(item.id) })
+            }
         }
     }
 }
@@ -145,7 +204,8 @@ private fun ReviewList(
 @Composable
 private fun UnknownPersonRow(
     item: UnknownPeopleReviewUiState.UnknownPersonItem,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    trailingText: String? = null
 ) {
     val colors = MaterialTheme.colorScheme
     Card(
@@ -179,6 +239,14 @@ private fun UnknownPersonRow(
                 Spacer(modifier = Modifier.height(Spacing.XS))
                 Text(
                     text = item.confidenceText,
+                    style = MaterialTheme.typography.cardBody(),
+                    color = colors.onSurfaceVariant
+                )
+            }
+            if (trailingText != null) {
+                Spacer(modifier = Modifier.height(Spacing.SM))
+                Text(
+                    text = trailingText,
                     style = MaterialTheme.typography.cardBody(),
                     color = colors.onSurfaceVariant
                 )
@@ -219,6 +287,38 @@ private fun ReviewDetail(
             text = "Reject",
             onClick = onReject,
             modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun ApprovedDetail(
+    item: UnknownPeopleReviewUiState.UnknownPersonItem,
+    isPromoting: Boolean,
+    onSave: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = Spacing.MD, vertical = Spacing.MD),
+        verticalArrangement = Arrangement.spacedBy(Spacing.LG)
+    ) {
+        SectionHeader(
+            title = item.displayName,
+            subtitle = "Approved on ${item.createdDateText} · ${item.confidenceText}"
+        )
+
+        SnapshotPlaceholder(available = item.snapshotPath != null)
+
+        SectionHeader(title = "Details")
+        ReviewDetailsCard(item = item)
+
+        PrimaryButton(
+            text = "Save as Person",
+            onClick = onSave,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !isPromoting
         )
     }
 }

@@ -28,6 +28,18 @@ internal object UnknownPeopleReviewMapper {
                     .thenBy { it.unknownPersonId }
             )
 
+    /**
+     * Selects the rows the caregiver has approved but not yet promoted into the
+     * people gallery, newest first (ties broken by id for determinism).
+     */
+    fun approvedQueue(entities: List<UnknownPersonEntity>): List<UnknownPersonEntity> =
+        entities
+            .filter { it.caregiverStatus == CaregiverStatus.APPROVED }
+            .sortedWith(
+                compareByDescending<UnknownPersonEntity> { it.createdAt }
+                    .thenBy { it.unknownPersonId }
+            )
+
     fun toItem(entity: UnknownPersonEntity): UnknownPeopleReviewUiState.UnknownPersonItem =
         UnknownPeopleReviewUiState.UnknownPersonItem(
             id = entity.unknownPersonId,

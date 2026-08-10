@@ -40,4 +40,7 @@ interface PersonDao {
 
     @Query("SELECT * FROM people WHERE personId = :personId")
     suspend fun getById(personId: String): PersonEntity?
+
+    @Query("SELECT * FROM people WHERE name = :name COLLATE NOCASE LIMIT 1")
+    suspend fun getByName(name: String): PersonEntity?
 }

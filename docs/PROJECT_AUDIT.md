@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `c85d1fd` ("Milestone 4 - Task 4.6: Repeated Question Detection"). Items within 4.6 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `XXXXXXXX` ("Milestone 4 - Task 4.7: Conversation → Memory Pipeline"). Items within 4.7 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` and `lintDebug` all pass; lint reports version-update notices only, no errors.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -63,11 +63,22 @@ capability gaps, not build/reachability gaps:
   *existing* `QuestionLogRepository` logs via deterministic token Jaccard
   normalization (`QuestionNormalization`, typed `RepeatedQuestionException`),
   never the DAO, read-only (24 pure-JVM tests).
-  The engines
-  and the builder are bound in `MemoryModule` but **not yet consumed by any
-  screen**; draft → persisted row is proven by an in-memory-Room instrumented
-  test, and search + repeated detection are proven by pure-JVM tests, but no
-  feature calls them yet.
+  **Task 4.7 adds the conversation → memory orchestration**:
+  `core/memory/pipeline/` — `ConversationMemoryPipeline`/`ConversationMemoryPipelineImpl`
+  (`suspend fun process(artifact, metadata)`), turning a completed
+  `ConversationArtifact` into a persisted memory by invoking the existing
+  summarize → extract → build → `MemoryMapper` → `MemoryRepository.insert`
+  chain in a fixed order, folding every stage failure into a typed
+  `ConversationMemoryPipelineException`
+  (`SUMMARIZATION`/`KEYWORD_EXTRACTION`/`MEMORY_BUILD`/`PERSISTENCE`) that
+  preserves the original `cause`, and propagating cancellation unchanged
+  (22 pure-JVM tests).
+  The engines,
+  the builder and the pipeline are bound in `MemoryModule` but **not yet
+  consumed by any screen or use case**; draft → persisted row is proven by an
+  in-memory-Room instrumented
+  test, and search + repeated detection + the pipeline are proven by pure-JVM
+  tests, but no feature calls them yet.
   `ReminderEngine`
   and `SyncEngine` are contract-only (no impl, no Dagger binding); the
   legacy `core/ai/contracts/MemorySearchEngine` stays contract-only.
@@ -76,14 +87,15 @@ capability gaps, not build/reachability gaps:
   single future owner of the file lifecycle but has **not yet been migrated**
   into the features.
 - **Tests are concentrated in the AI/conversation/memory cores + the first
-  Room instrumentation.** 135 pure-JVM
+  Room instrumentation.** 157 pure-JVM
   unit tests cover the vision core (FaceNet embedding, cosine similarity,
   recognition engine), the speech core (Task 3.2 streaming engine), the
   conversation session (Task 3.3 lifecycle/assembly), the conversation artifact
   (Task 3.4 builder), the conversation controller, the summarization engine
   (Task 4.1), the keyword extraction engine (Task 4.2), the memory builder
-  (Task 4.3), the memory search engine (Task 4.5, 19 tests) and the repeated
-  question detector (Task 4.6, 24 tests); the Task 4.4
+  (Task 4.3), the memory search engine (Task 4.5, 19 tests), the repeated
+  question detector (Task 4.6, 24 tests) and the conversation memory pipeline
+  (Task 4.7, 22 tests); the Task 4.4
   in-memory-Room instrumented
   test (`MemoryRepositoryInstrumentedTest`, 14 scenarios incl. the 13 required —
   insert/retrieve/update/delete/observe + field-preservation round-trips +
@@ -129,7 +141,7 @@ Single-module `app` with a conventional Clean Architecture layout.
 | `core/audio` | Shared audio contract: `PCMChunk`, `AudioConfiguration` (16 kHz / mono / PCM-16) | Consumed by the Task 3.1 recorder (`feature/conversation/audio`) and the Task 3.2 recognizer (`core/speech`) |
 | `core/speech` | Streaming speech-to-text: `SpeechRecognitionEngine` + `VoskSpeechRecognitionEngine`, `SpeechModelLoader` + `SpeechModelSource`, `SpeechTranscript`, `SpeechRecognitionResult` (`Partial`/`Final`/`Error`), `SpeechRecognitionException` (typed) | Vosk-backed; consumes `Flow<PCMChunk>` from `core/audio`; loaded model reused, sessions serialized, off-main-thread; **consumed** by the Task 3.3 `ConversationSession` |
 | `core/conversation` | Conversation artifact: `ConversationArtifact` (immutable; id, start/end time, duration, `fullTranscript`, `partialTranscriptHistory`, language, metadata), `ConversationBuilder` (partials → history, finals → transcript, `finish()` returns the artifact), `ConversationLanguage`, `ConversationMetadata`, `ConversationArtifactException` (typed) | Pure text assembly — no summarization/keywords/persistence; **consumed** by the Task 3.4 `ConversationController.artifacts` |
-| `core/memory` | Summarization (Task 4.1): `SummarizationEngine` (accepts `ConversationArtifact`), `GemmaSummarizationEngine` (MediaPipe `LlmInference`, off-main, prompt + escaped-string JSON parse, clock seam), `SummaryModelLoader` + `SummaryModelSource` (loads the `.gguf` once, typed `MODEL_NOT_AVAILABLE`/`MODEL_LOAD_FAILURE`), `ConversationSummary` (immutable: title, summary, bulletPoints, generatedAt, processingTimeMillis, modelVersion), `SummarizationResult` (Success/Failure), `SummarizationException` (typed). Keyword extraction (Task 4.2): `KeywordExtractionEngine` (accepts `ConversationSummary`), `RuleBasedKeywordExtractionEngine` (deterministic regex + lexicons, no LLM), `KeywordExtractionResult` (flat `keywords` index + people/places/dates/times/actions/topics + `processingTimeMillis`), `ExtractedEntity`/`ExtractedKeyword`/`ExtractedEntityType` (PERSON/PLACE/DATE/TIME/ACTION/TOPIC/UNKNOWN), `KeywordExtractionException` (typed `INVALID_INPUT`). Memory builder (Task 4.3): `core/memory/builder/` — `MemoryBuilder` (accepts `ConversationSummary` + `KeywordExtractionResult`), `MemoryBuilderImpl` (deterministic, validation: source/title/summary/person/score, pins `SourceType.CONVERSATION`, default importance `0.5f`, pending review from person id), `MemoryDraft` (mirrors the `memories` table: memoryId, personId, title, summary, keywords, dateTime, location, importanceScore, sourceType, isPendingReview, isPositiveMemory), `MemoryBuildResult` (Success/Failure), `MemoryBuildException` (typed), `MemoryIdGenerator` + `UuidMemoryIdGenerator` (DI seam). Memory search (Task 4.5): `core/memory/search/` — `MemorySearchEngine`/`MemorySearchEngineImpl` (deterministic search over the *existing* `MemoryRepository`), `MemorySearchQuery` (text/person/startDate/endDate/keywords/limit, all optional, AND-combined), `MemorySearchResult` + `MemoryMatchReason` (KEY/PERSON/SUMMARY/PARTIAL_KEYWORD/DATE/UNRESTRICTED), `MemorySearchException` (typed `InvalidDateRange`/`InvalidLimit`). Repeated-question detection (Task 4.6): `core/memory/question/` — `RepeatedQuestionDetector`/`RepeatedQuestionDetectorImpl` (read-only; queries the existing `QuestionLogRepository` only, never the DAO; deterministic token Jaccard; tie-break score → newest timestamp → ascending questionId), `QuestionNormalization` (pure text pipeline, no LLM), `RepeatedQuestionResult`, `RepeatedQuestionException` (typed `EmptyQuery`/`InvalidWindow`/`InvalidThreshold`); defaults: 10-minute window, 0.5 inclusive threshold, `repeatCount` read from the matched `QuestionLogEntity.repeatCount` | Domain-driven home of the memory pipeline; **no persistence here** — engines + builder + search bound in `di/MemoryModule`, **unconsumed** by any screen; drafts cross into Room only through the Task 4.4 mapper/repository |
+| `core/memory` | Summarization (Task 4.1): `SummarizationEngine` (accepts `ConversationArtifact`), `GemmaSummarizationEngine` (MediaPipe `LlmInference`, off-main, prompt + escaped-string JSON parse, clock seam), `SummaryModelLoader` + `SummaryModelSource` (loads the `.gguf` once, typed `MODEL_NOT_AVAILABLE`/`MODEL_LOAD_FAILURE`), `ConversationSummary` (immutable: title, summary, bulletPoints, generatedAt, processingTimeMillis, modelVersion), `SummarizationResult` (Success/Failure), `SummarizationException` (typed). Keyword extraction (Task 4.2): `KeywordExtractionEngine` (accepts `ConversationSummary`), `RuleBasedKeywordExtractionEngine` (deterministic regex + lexicons, no LLM), `KeywordExtractionResult` (flat `keywords` index + people/places/dates/times/actions/topics + `processingTimeMillis`), `ExtractedEntity`/`ExtractedKeyword`/`ExtractedEntityType` (PERSON/PLACE/DATE/TIME/ACTION/TOPIC/UNKNOWN), `KeywordExtractionException` (typed `INVALID_INPUT`). Memory builder (Task 4.3): `core/memory/builder/` — `MemoryBuilder` (accepts `ConversationSummary` + `KeywordExtractionResult`), `MemoryBuilderImpl` (deterministic, validation: source/title/summary/person/score, pins `SourceType.CONVERSATION`, default importance `0.5f`, pending review from person id), `MemoryDraft` (mirrors the `memories` table: memoryId, personId, title, summary, keywords, dateTime, location, importanceScore, sourceType, isPendingReview, isPositiveMemory), `MemoryBuildResult` (Success/Failure), `MemoryBuildException` (typed), `MemoryIdGenerator` + `UuidMemoryIdGenerator` (DI seam). Memory search (Task 4.5): `core/memory/search/` — `MemorySearchEngine`/`MemorySearchEngineImpl` (deterministic search over the *existing* `MemoryRepository`), `MemorySearchQuery` (text/person/startDate/endDate/keywords/limit, all optional, AND-combined), `MemorySearchResult` + `MemoryMatchReason` (KEY/PERSON/SUMMARY/PARTIAL_KEYWORD/DATE/UNRESTRICTED), `MemorySearchException` (typed `InvalidDateRange`/`InvalidLimit`). Repeated-question detection (Task 4.6): `core/memory/question/` — `RepeatedQuestionDetector`/`RepeatedQuestionDetectorImpl` (read-only; queries the existing `QuestionLogRepository` only, never the DAO; deterministic token Jaccard; tie-break score → newest timestamp → ascending questionId), `QuestionNormalization` (pure text pipeline, no LLM), `RepeatedQuestionResult`, `RepeatedQuestionException` (typed `EmptyQuery`/`InvalidWindow`/`InvalidThreshold`); defaults: 10-minute window, 0.5 inclusive threshold, `repeatCount` read from the matched `QuestionLogEntity.repeatCount` | Domain-driven home of the memory pipeline; **no persistence here** — engines + builder + search bound in `di/MemoryModule`. Conversation→memory orchestration (Task 4.7): `core/memory/pipeline/` — `ConversationMemoryPipeline`/`ConversationMemoryPipelineImpl` (`suspend process(artifact, metadata)`; summarize → extract → build → `MemoryMapper.toEntity()` → `MemoryRepository.insert()`; per-stage typed `ConversationMemoryPipelineException`, cancellation preserved), bound in `di/MemoryModule`, **unconsumed** by any screen; drafts cross into Room only through the Task 4.4 mapper/repository |
 | `core/storage` | `FileStorageManager` — single owner of user-media file lifecycle | New abstraction; **not yet migrated** into features |
 | `core/ai/models`, `core/ai/exceptions` | AI result/error DTOs | Typed error hierarchy |
 | `core/common` | `OperationResult`, `Constants` | Utility |
@@ -522,7 +534,7 @@ unconsumed, and Home still shows fake data.
 |------|----------|-------|
 | **Orphaned `.jpg` files** on person delete / wizard retake / recognition snapshots (DB rows removed, files never cleaned). `FileStorageManager` abstraction exists but is **not yet migrated** into the feature call sites | High | `PersonDetailViewModel`, `FaceRegistrationViewModel.onRetake`, `RecognitionViewModel`, `core/storage/FileStorageManager.kt` |
 | **Sample data masquerading as real** on Home (`SAMPLE_POSITIVE_MEMORY`/`SAMPLE_NEXT_REMINDER`/`SAMPLE_TODAYS_MEMORIES`) | High | `feature/home/HomeViewModel.kt` |
-| **STT → summarize → extract → build → persist has no caller** — real Vosk/Gemma/keyword engines, the memory builder and (Task 4.4) the `MemoryMapper`+`MemoryRepository` persistence path exist but nothing calls the pipeline; the conversation flow stops at an artifact/draft | High | `di/AiModule`, `di/MemoryModule`, `feature/conversation/session`, `core/conversation`, `core/memory`, `data/mapper` |
+| **Conversation → memory orchestration has no caller** — Task 4.7's `ConversationMemoryPipeline` (artifact → summarize → extract → build → `MemoryMapper` → `MemoryRepository.insert`) exists and is bound, but no screen/use case invokes it yet; the conversation flow still stops at the artifact | High | `core/memory/pipeline`, `di/MemoryModule`, `feature/conversation/session`, `core/conversation`, `core/memory`, `data/mapper` |
 | **`memories` table is write-only-by-tests** — Task 4.4 persists via the repository but no screen/use case reads or writes memories | Medium | `data/mapper`, `data/repository/MemoryRepositoryImpl`, `feature/home` (sample data) |
 | **2 engine capabilities unimplemented** — reminder and sync (no impl, unbindable; the old `core/ai` keyword/search contracts are further shadowed by real `core/memory` engines) | High | `core/ai/contracts`, `core/ai/models`, `core/ai/exceptions` |
 | **4/8 tables are fully dead** (`memories`, `reminders`, `question_logs`, `pair_configs`) | Medium | `data/` |
@@ -573,7 +585,7 @@ unconsumed, and Home still shows fake data.
 | 3. Persistence / migration maturity | **7** | v2 schema, complete `MIGRATION_1_2`, converters, schemas committed, real read/write on people/captures/embeddings + aggregation query. Still 4 dead tables + orphaned files (migration to `FileStorageManager` pending) + O(n) scan. |
 | 4. AI / on-device ML | **7** | Face recognition is a real, defensive implementation wired through the stack, builds and is reachable (injectable threshold). STT/LLM real but unconsumed; 4 capabilities are contract-only (no impl, no binding). |
 | 5. UI / design system | **6** | Excellent design system + real Home/Camera/People/Wizard/Recognition/Conversation UI. But 5/15 screens are stub text and Home still hides Reminders/Settings/Onboarding. |
-| 6. Test coverage | **7** | 135 pure-JVM unit tests across the vision core, speech core, conversation session/controller, conversation artifact builder (Task 3.4), summarization engine (Task 4.1), keyword extraction engine (Task 4.2), memory builder (Task 4.3), memory search engine (Task 4.5, 19 tests) and repeated-question detector (Task 4.6, 24 tests), plus the first Room instrumentation: `MemoryRepositoryInstrumentedTest` (Task 4.4, in-memory Room, 14 scenarios). No UI/Compose tests yet. |
+| 6. Test coverage | **7** | 157 pure-JVM unit tests across the vision core, speech core, conversation session/controller, conversation artifact builder (Task 3.4), summarization engine (Task 4.1), keyword extraction engine (Task 4.2), memory builder (Task 4.3), memory search engine (Task 4.5, 19 tests), repeated-question detector (Task 4.6, 24 tests) and conversation-memory pipeline (Task 4.7, 22 tests), plus the first Room instrumentation: `MemoryRepositoryInstrumentedTest` (Task 4.4, in-memory Room, 14 scenarios). No UI/Compose tests yet. |
 | 7. Security / privacy | **5** | No INTERNET is great; embeddings never logged/exposed. But backup-enabled plaintext DB with **empty** exclusion rules includes face data. |
 | 8. Performance | **7** | Camera threading + ImageProxy correctness strong; embedding/recognition off-main; O(n) recognition scan noted; no measurements. |
 | 9. Build / reproducibility | **8** | Pinned versions, config-cache, version catalog, schemas committed. `assembleDebug`, `testDebugUnitTest` and `lintDebug` all green (lint: version-update notices only, no errors). |
@@ -620,11 +632,12 @@ file-lifecycle debt.
   - `MIGRATION_1_2` run against a v1 database (verify `face_captures` created, data
     preserved).
   - Room + DAO instrumentation tests for FK CASCADE behaviour.
-- **Consume the memory pipeline**: the Task 4.1 `GemmaSummarizationEngine`,
-  Task 4.2 `RuleBasedKeywordExtractionEngine` and Task 4.3 `MemoryBuilder` are
-  bound in `MemoryModule` but no screen calls them; wire artifacts → summary →
-  keywords → `MemoryDraft` (and later persistence) end-to-end, or explicitly
-  scope the engines out until the memory feature is built.
+- **Invoke the memory pipeline from a real consumer**: Task 4.7's
+  `ConversationMemoryPipeline` now performs the artifact → summary → keywords →
+  `MemoryDraft` → persistence orchestration, but no screen/use case calls it
+  yet; collect `ConversationController.artifacts` and run `process` on
+  conversation end, or explicitly scope the engines out until the memory
+  feature is built.
 - **Resolve the remaining engine gaps**: implement or remove the contract-only
   `MemorySearchEngine`, `ReminderEngine` and
   `SyncEngine` (none are bindable today).
@@ -658,16 +671,18 @@ file-lifecycle debt.
   row; migrate file lifecycle to `FileStorageManager`; add the first real tests.
 
 **Milestone 1 — Memory creation**
-- **Tasks 4.1 + 4.2 + 4.3 + 4.4 done:** `GemmaSummarizationEngine` (transcript →
-  `ConversationSummary`), `RuleBasedKeywordExtractionEngine` (summary →
-  `KeywordExtractionResult`, no LLM), `MemoryBuilder` (summary + keywords →
-  `MemoryDraft`) and `MemoryMapper` + the existing `MemoryRepository`/`MemoryDao`
-  (draft → `memories` row, in-memory-Room tested). No screen/use case calls the
-  pipeline yet.
-- **Next (still Task 4.4's consumer gap, Milestone 1):** wire a consumer —
-  conversation end → summarize → extract → build → `MemoryMapper.toEntity()` →
-  `repository.insert()` — so real conversations persist; then replace Home
-  sample data with Room reads (`memories + reminders`).
+- **Tasks 4.1–4.5 done** (summarization, keyword extraction, memory builder,
+  `MemoryMapper`/`MemoryRepository` persistence, search) and **Task 4.6 done**
+  (repeated-question detection).
+- **Task 4.7 adds the orchestrator:** `core/memory/pipeline/` — a suspend,
+  injectable `ConversationMemoryPipeline` that turns a `ConversationArtifact`
+  into a persisted memory (summarize → extract → build → `MemoryMapper.toEntity()`
+  → `repository.insert()`), with per-stage typed failures and unchanged
+  cancellation. Engine-level; feature commit placeholder `XXXXXXXX`.
+- **Next (still the consumer gap):** a screen/use case must collect
+  `ConversationController.artifacts` and call the pipeline (supplying a resolved
+  `MemoryBuildMetadata`); then replace Home sample data with Room reads
+  (`memories + reminders`).
 
 **Milestone 2 — Operational household & reminders**
 - Implement `ReminderEngine`, wire scheduling/notification; `reminders` table
@@ -683,6 +698,7 @@ file-lifecycle debt.
 ## Appendix: git history (evidence of progress)
 
 ```
+XXXXXXXX Task 4.7: Conversation → Memory Pipeline
 c85d1fd Task 4.6: Repeated Question Detection
 c2d66da Milestone 4 - Task 4.5: Memory Search
 a39f4ca Milestone 4 - Task 4.4: Memory Repository persistence

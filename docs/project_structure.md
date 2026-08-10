@@ -463,6 +463,25 @@ only (`NewerVersionAvailable`, `GradleDependency`, `AndroidGradlePluginVersion`,
   read from the matched `QuestionLogEntity.repeatCount`. Bound in
   `di/MemoryModule`; 24 pure-JVM tests against a fake repository. See
   `docs/repeated_question_detection.md`.
+- Task 4.7 added **no** dependencies and **no schema change**: the conversation
+  → memory orchestration. `core/memory/pipeline/`
+  `ConversationMemoryPipeline`/`ConversationMemoryPipelineImpl` — a suspend
+  orchestrator that turns a completed `core/conversation.ConversationArtifact`
+  into a persisted memory in a fixed order: `core.memory.SummarizationEngine`
+  (`ConversationSummary`) → `KeywordExtractionEngine` (`KeywordExtractionResult`)
+  → `MemoryBuilder` (`MemoryDraft`) → the existing `MemoryMapper.toEntity()`
+  (`MemoryEntity`) → `MemoryRepository.insert()`. Failure in any stage throws a
+  typed `ConversationMemoryPipelineException` identifying the stage
+  (`SUMMARIZATION`/`KEYWORD_EXTRACTION`/`MEMORY_BUILD`/`PERSISTENCE`) and
+  preserving the original `cause`; cancellation propagates unchanged. The
+  caller-provided `MemoryBuildMetadata` (person/location/importance/source/
+  positive flag) is passed to the builder unchanged; the result carries the
+  persisted `MemoryEntity` (identity = `memoryId`, not the repository rowid)
+  plus non-persisted provenance (`conversationId`, `startTime`, `endTime`,
+  `durationMillis`, `language`). No deduplication: re-processing the same
+  artifact creates two memories (documented future hardening). Bound in
+  `di/MemoryModule`; 22 pure-JVM tests against recording fakes. See
+  `docs/conversation_memory_pipeline.md`.
 - No TODOs, no fake implementations, no commented-out code. Placeholder AI
   engines throw `UnsupportedOperationException("Not implemented yet.")`.
 - `domain/usecase` and `core/util` remain reserved empty packages via

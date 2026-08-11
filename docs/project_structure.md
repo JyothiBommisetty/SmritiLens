@@ -553,7 +553,7 @@ only (`NewerVersionAvailable`, `GradleDependency`, `AndroidGradlePluginVersion`,
   tests. The Task 4.5 engine is now consumed by a feature. See
   `docs/memory_search_ui.md`.
 - Task 5.8 added **no** dependencies and **no schema change** (feature commit
-  `XXXXXXXX`, pending): durable conversation-artifact processing. New
+  `78a27b8`): durable conversation-artifact processing. New
   `feature/conversation/durability/` — `ConversationArtifactDurabilityStore`
   (stage / pending / complete) with the JSON-file-backed
   `FileConversationArtifactDurabilityStore`

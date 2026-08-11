@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `XXXXXXXX` (Task 5.8 — Conversation Artifact Durability; commit pending, working-tree changes unverified at this hash). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `78a27b8` (Task 5.8 — Conversation Artifact Durability). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` (267 tests, 0 failures, 0 errors) and `lintDebug` (0 errors, 25 version-update notices only) all pass.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -724,8 +724,7 @@ file-lifecycle debt.
   `docs/unknown_person_promotion.md`). No schema, migration, dependency or
   navigation change; snackbar-only safe messages; cancellation rethrown.
   See `docs/unknown_person_promotion.md`.
-- **Task 5.8 — Conversation artifact durability (feature commit `XXXXXXXX`,
-  pending):** every finalized `ConversationArtifact` is now staged durably
+- **Task 5.8 — Conversation artifact durability (feature commit `78a27b8`):** every finalized `ConversationArtifact` is now staged durably
   (JSON in `filesDir/conversation_artifact_staging`) **before** any processing,
   so a destroyed capture ViewModel or process death can no longer discard a
   completed conversation. `feature/conversation/durability/` adds the
@@ -748,7 +747,7 @@ file-lifecycle debt.
 ## Appendix: git history (evidence of progress)
 
 ```
-XXXXXXXX Task 5.8: Conversation Artifact Durability
+78a27b8 Task 5.8: Conversation Artifact Durability
 9e44eb6 Task 5.6: Approved Unknown Person Promotion
 eafcd85 Task 5.5: Caregiver Review of Unknown People
 27ef926 Task 5.4: Patient Reminders

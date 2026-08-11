@@ -2,9 +2,9 @@ package com.smritilens.re_lens.core.memory
 
 import android.content.Context
 import com.google.mediapipe.tasks.genai.llminference.LlmInference
+import com.smritilens.re_lens.core.provisioning.AtomicModelWrite
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
-import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -71,6 +71,9 @@ class SummaryModelLoader @Inject constructor(
                 "or place a model at ${INTERNAL_MODEL_FILE}."
         )
 
+    /** True when the native model has been created and cached. */
+    fun isLoaded(): Boolean = llm != null
+
     /** Frees the native LLM resources. */
     @Synchronized
     fun close() {
@@ -84,16 +87,19 @@ class SummaryModelLoader @Inject constructor(
         return copyAssetModelOrNull()
     }
 
+    /**
+     * Streams the bundled asset out to internal storage atomically (a `.tmp`
+     * sibling is written first and renamed into place), so a crash mid-copy
+     * never leaves a partial model that would look installed. A model that
+     * already exists is never overwritten.
+     */
     private fun copyAssetModelOrNull(): File? {
-        return try {
-            context.assets.open(MODEL_ASSET_FILE).use { input ->
-                val target = File(context.filesDir, MODEL_ASSET_FILE)
-                target.outputStream().use { output -> input.copyTo(output) }
-                target
-            }
-        } catch (e: IOException) {
-            null
-        }
+        val target = File(context.filesDir, INTERNAL_MODEL_FILE)
+        val copied = AtomicModelWrite.copyFile(
+            openSource = { context.assets.open(MODEL_ASSET_FILE) },
+            target = target
+        )
+        return if (copied) target else null
     }
 
     companion object {

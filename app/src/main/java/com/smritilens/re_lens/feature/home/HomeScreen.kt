@@ -55,6 +55,7 @@ fun HomeScreen(
             onNavigateToMemory = onNavigateToMemory,
             onNavigateToReminders = onNavigateToReminders,
             onNavigateToEmergency = onNavigateToEmergency,
+            onNavigateToSettings = onNavigateToSettings,
             onNavigateToUnknownPeopleReview = onNavigateToUnknownPeopleReview
         )
     }
@@ -69,6 +70,7 @@ private fun DashboardScreen(
     onNavigateToMemory: () -> Unit,
     onNavigateToReminders: () -> Unit,
     onNavigateToEmergency: () -> Unit,
+    onNavigateToSettings: () -> Unit,
     onNavigateToUnknownPeopleReview: () -> Unit
 ) {
     AppScaffold(title = "Home") {
@@ -136,6 +138,11 @@ private fun DashboardScreen(
                     title = "Emergency",
                     subtitle = "Get help right away",
                     onClick = onNavigateToEmergency
+                )
+                QuickActionButton(
+                    title = "Settings",
+                    subtitle = "Check on-device AI models",
+                    onClick = onNavigateToSettings
                 )
                 QuickActionButton(
                     title = "Review Unknown People",

@@ -2,9 +2,9 @@ package com.smritilens.re_lens.core.speech
 
 import android.content.Context
 import com.smritilens.re_lens.core.audio.AudioConfiguration
+import com.smritilens.re_lens.core.provisioning.AtomicModelWrite
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
-import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import org.vosk.Model
@@ -53,6 +53,9 @@ class SpeechModelLoader @Inject constructor(
         }
     }
 
+    /** True when the native model has been created and cached. */
+    fun isLoaded(): Boolean = model != null
+
     override fun requireModel(): Model = modelOrNull()
         ?: throw SpeechRecognitionException(
             SpeechRecognitionException.Type.MODEL_NOT_AVAILABLE,
@@ -72,38 +75,24 @@ class SpeechModelLoader @Inject constructor(
         return copyAssetModelOrNull()
     }
 
-    private fun copyAssetModelOrNull(): File? {
-        return try {
-            val target = File(context.filesDir, MODEL_ASSET_DIR)
-            if (!copyAssetTree(MODEL_ASSET_DIR, target)) null else target
-        } catch (e: IOException) {
-            null
-        }
-    }
-
     /**
-     * Recursively copies the asset directory tree rooted at [assetPath] into
-     * [target]. Returns `true` when at least one file was copied.
+     * Copies the bundled asset tree out to internal storage atomically: the
+     * tree is written to a `.tmp` sibling and published by rename, so a crash
+     * mid-copy never leaves a partial directory that would look installed.
+     * The target is never overwritten once a model exists there.
      */
-    private fun copyAssetTree(assetPath: String, target: File): Boolean {
-        val names = context.assets.list(assetPath) ?: return false
-        if (names.isEmpty()) return false
-        target.mkdirs()
-        var copiedAny = false
-        for (name in names) {
-            val childAssetPath = "$assetPath/$name"
-            val childTarget = File(target, name)
-            val childEntries = context.assets.list(childAssetPath)
-            if (childEntries != null && childEntries.isNotEmpty()) {
-                if (copyAssetTree(childAssetPath, childTarget)) copiedAny = true
-            } else {
-                context.assets.open(childAssetPath).use { input ->
-                    childTarget.outputStream().use { output -> input.copyTo(output) }
-                }
-                copiedAny = true
-            }
-        }
-        return copiedAny
+    private fun copyAssetModelOrNull(): File? {
+        val target = File(context.filesDir, INTERNAL_MODEL_DIR)
+        val copied = AtomicModelWrite.copyTree(
+            target = target,
+            listChildren = { relative ->
+                val assetPath =
+                    if (relative.isEmpty()) MODEL_ASSET_DIR else "$MODEL_ASSET_DIR/$relative"
+                context.assets.list(assetPath)?.toList()
+            },
+            openSource = { relative -> context.assets.open("$MODEL_ASSET_DIR/$relative") }
+        )
+        return if (copied) target else null
     }
 
     companion object {

@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `78a27b8` (Task 5.8 — Conversation Artifact Durability). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `5af4c7e` (Task 5.10 — Model Provisioning). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` (267 tests, 0 failures, 0 errors) and `lintDebug` (0 errors, 25 version-update notices only) all pass.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -747,6 +747,7 @@ file-lifecycle debt.
 ## Appendix: git history (evidence of progress)
 
 ```
+5af4c7e Task 5.10: Model Provisioning
 78a27b8 Task 5.8: Conversation Artifact Durability
 9e44eb6 Task 5.6: Approved Unknown Person Promotion
 eafcd85 Task 5.5: Caregiver Review of Unknown People

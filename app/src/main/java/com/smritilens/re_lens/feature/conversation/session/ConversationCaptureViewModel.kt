@@ -7,9 +7,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.smritilens.re_lens.core.conversation.ConversationArtifact
 import com.smritilens.re_lens.core.memory.builder.MemoryBuildMetadata
-import com.smritilens.re_lens.core.memory.pipeline.ConversationMemoryPipeline
+import com.smritilens.re_lens.feature.conversation.durability.ConversationArtifactDurabilityCoordinator
+import com.smritilens.re_lens.feature.conversation.durability.ConversationMemoryStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -27,20 +27,19 @@ import kotlinx.coroutines.launch
  * pause/resume/stop triggered from anywhere (including a recognition failure)
  * stay in sync with the UI.
  *
- * The controller's [ConversationController.artifacts] are collected for the
- * lifetime of this ViewModel: each completed conversation is pushed through the
- * [ConversationMemoryProcessor] into a persisted memory, with the outcome
- * surfaced as a one-shot snackbar message. The artifact flow is
- * `replay = 0`, so an artifact emitted after this collector is cancelled
- * cannot be recovered by this UI consumer, and an in-flight pipeline operation
- * is cancelled when the ViewModel is cleared — background durable processing is
- * future work.
+ * Memory persistence is **decoupled from this ViewModel's lifetime**: the
+ * controller submits every finalized [com.smritilens.re_lens.core.conversation.ConversationArtifact]
+ * to the app-lived [ConversationArtifactDurabilityCoordinator], which stages it
+ * durably before processing. This screen only *observes* the coordinator's
+ * status side channel and renders the existing `"Saving memory..."` /
+ * `"Memory saved"` / stage-safe failure snackbars; clearing this ViewModel can
+ * never cancel or discard an accepted artifact.
  */
 @HiltViewModel
 class ConversationCaptureViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val controller: ConversationController,
-    private val pipeline: ConversationMemoryPipeline,
+    private val durability: ConversationArtifactDurabilityCoordinator,
     @param:ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -63,15 +62,34 @@ class ConversationCaptureViewModel @Inject constructor(
 
     val errorMessage: StateFlow<String?> = controller.errorMessage
 
-    private val memoryProcessor = ConversationMemoryProcessor(pipeline)
-
     init {
+        controller.setPendingMemoryMetadata(MemoryBuildMetadata(personId = personId))
         refreshState()
         viewModelScope.launch {
             controller.state.collect { refreshState() }
         }
         viewModelScope.launch {
-            controller.artifacts.collect { artifact -> saveMemory(artifact) }
+            durability.status.collect { status ->
+                when (status) {
+                    ConversationMemoryStatus.Idle ->
+                        _processingMemory.value = false
+
+                    ConversationMemoryStatus.Processing -> {
+                        _processingMemory.value = true
+                        _memoryMessage.value = SAVING_MEMORY_MESSAGE
+                    }
+
+                    is ConversationMemoryStatus.Saved -> {
+                        _processingMemory.value = false
+                        _memoryMessage.value = status.message
+                    }
+
+                    is ConversationMemoryStatus.Failed -> {
+                        _processingMemory.value = false
+                        _memoryMessage.value = status.message
+                    }
+                }
+            }
         }
     }
 
@@ -112,25 +130,6 @@ class ConversationCaptureViewModel @Inject constructor(
     /** Clears the last user-facing memory-processing message. */
     fun clearMemoryMessage() {
         _memoryMessage.value = null
-    }
-
-    /**
-     * Persists [artifact] through the pipeline and surfaces the outcome as a
-     * one-shot message. The in-flight pipeline call is cancelled with this
-     * ViewModel's scope; [processingMemory] is always reset.
-     */
-    private suspend fun saveMemory(artifact: ConversationArtifact) {
-        _processingMemory.value = true
-        _memoryMessage.value = SAVING_MEMORY_MESSAGE
-        try {
-            _memoryMessage.value = if (personId == null) {
-                memoryProcessor.process(artifact)
-            } else {
-                memoryProcessor.process(artifact, MemoryBuildMetadata(personId = personId))
-            }
-        } finally {
-            _processingMemory.value = false
-        }
     }
 
     private fun refreshState() {

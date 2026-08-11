@@ -1,14 +1,18 @@
 package com.smritilens.re_lens.feature.conversation.session
 
 import com.smritilens.re_lens.core.conversation.ConversationArtifact
+import com.smritilens.re_lens.core.memory.builder.MemoryBuildMetadata
 import com.smritilens.re_lens.core.speech.SpeechTranscript
+import com.smritilens.re_lens.feature.conversation.durability.ConversationArtifactDurabilityCoordinator
+import com.smritilens.re_lens.feature.conversation.durability.ConversationArtifactSubmissionResult
+import com.smritilens.re_lens.feature.conversation.durability.ConversationMemoryStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -17,8 +21,11 @@ import org.junit.Test
 
 class ConversationControllerTest {
 
-    private fun controller(session: ConversationSession): ConversationController =
-        ConversationController(session).apply { flowContext = Dispatchers.Unconfined }
+    private fun controller(
+        session: ConversationSession,
+        durability: ConversationArtifactDurabilityCoordinator = FakeDurability()
+    ): ConversationController =
+        ConversationController(session, durability).apply { flowContext = Dispatchers.Unconfined }
 
     private fun transcript(text: String, isPartial: Boolean) =
         SpeechTranscript(text = text, isPartial = isPartial, confidence = null, timestamp = 1L)
@@ -26,7 +33,7 @@ class ConversationControllerTest {
     @Test
     fun commands_delegateToSession() {
         val session = FakeSession()
-        val controller = ConversationController(session)
+        val controller = ConversationController(session, FakeDurability())
 
         controller.start()
         controller.pause()
@@ -42,7 +49,7 @@ class ConversationControllerTest {
     @Test
     fun startFailure_surfacesErrorMessage() {
         val session = FakeSession().apply { failStart = true }
-        val controller = ConversationController(session)
+        val controller = ConversationController(session, FakeDurability())
 
         controller.start()
 
@@ -55,7 +62,7 @@ class ConversationControllerTest {
     @Test
     fun stateAndElapsed_passThroughFromSession() {
         val session = FakeSession()
-        val controller = ConversationController(session)
+        val controller = ConversationController(session, FakeDurability())
         session.stateFlow.value = ConversationState.PAUSED
         session.elapsedFlow.value = 1_250L
 
@@ -64,11 +71,10 @@ class ConversationControllerTest {
     }
 
     @Test
-    fun completedSession_emitsArtifactWithTranscript() = runBlocking {
+    fun completedSession_submitsArtifactWithTranscript() = runBlocking {
         val session = EmittingFakeSession()
-        val controller = controller(session)
-        val received = mutableListOf<ConversationArtifact>()
-        val collector = launch(Dispatchers.Unconfined) { controller.artifacts.collect { received += it } }
+        val durability = FakeDurability()
+        val controller = controller(session, durability)
 
         controller.start()
         session.emit(ConversationEvent.SessionStarted)
@@ -77,21 +83,19 @@ class ConversationControllerTest {
         session.elapsedFlow.value = 5_000L
         session.emit(ConversationEvent.SessionStopped)
 
-        assertEquals(1, received.size)
-        assertEquals("hello world", received[0].fullTranscript)
-        assertEquals(listOf("hello"), received[0].partialTranscriptHistory)
-        assertEquals(5_000L, received[0].durationMillis)
-        assertTrue(received[0].conversationId.isNotBlank())
-
-        collector.cancel()
+        assertEquals(1, durability.submissions.size)
+        val artifact = durability.submissions.single().first
+        assertEquals("hello world", artifact.fullTranscript)
+        assertEquals(listOf("hello"), artifact.partialTranscriptHistory)
+        assertEquals(5_000L, artifact.durationMillis)
+        assertTrue(artifact.conversationId.isNotBlank())
     }
 
     @Test
-    fun errorSession_stillEmitsCompletedArtifact() = runBlocking {
+    fun errorSession_stillSubmitsCompletedArtifact() = runBlocking {
         val session = EmittingFakeSession()
-        val controller = controller(session)
-        val received = mutableListOf<ConversationArtifact>()
-        val collector = launch(Dispatchers.Unconfined) { controller.artifacts.collect { received += it } }
+        val durability = FakeDurability()
+        val controller = controller(session, durability)
 
         controller.start()
         session.emit(ConversationEvent.SessionStarted)
@@ -107,38 +111,34 @@ class ConversationControllerTest {
             )
         )
 
-        assertEquals(1, received.size)
-        assertEquals("", received[0].fullTranscript)
+        assertEquals(1, durability.submissions.size)
+        val artifact = durability.submissions.single().first
+        assertEquals("", artifact.fullTranscript)
         assertEquals(
             listOf("did you", "did you take your medicine"),
-            received[0].partialTranscriptHistory
+            artifact.partialTranscriptHistory
         )
-        assertEquals(3_000L, received[0].durationMillis)
-
-        collector.cancel()
+        assertEquals(3_000L, artifact.durationMillis)
+        assertEquals("No Vosk model bundled.", controller.errorMessage.value)
     }
 
     @Test
-    fun noSessionStarted_emitsNoArtifact() = runBlocking {
+    fun noSessionStarted_submitsNothing() = runBlocking {
         val session = EmittingFakeSession()
-        val controller = controller(session)
-        val received = mutableListOf<ConversationArtifact>()
-        val collector = launch(Dispatchers.Unconfined) { controller.artifacts.collect { received += it } }
+        val durability = FakeDurability()
+        val controller = controller(session, durability)
 
         controller.start()
         session.emit(ConversationEvent.SessionStopped)
 
-        assertTrue(received.isEmpty())
-
-        collector.cancel()
+        assertTrue(durability.submissions.isEmpty())
     }
 
     @Test
-    fun multipleSessions_emitOneArtifactEach() = runBlocking {
+    fun multipleSessions_submitOneArtifactEach() = runBlocking {
         val session = EmittingFakeSession()
-        val controller = controller(session)
-        val received = mutableListOf<ConversationArtifact>()
-        val collector = launch(Dispatchers.Unconfined) { controller.artifacts.collect { received += it } }
+        val durability = FakeDurability()
+        val controller = controller(session, durability)
 
         controller.start()
         session.emit(ConversationEvent.SessionStarted)
@@ -151,12 +151,63 @@ class ConversationControllerTest {
         session.elapsedFlow.value = 2_000L
         session.emit(ConversationEvent.SessionStopped)
 
-        assertEquals(2, received.size)
-        assertEquals("first", received[0].fullTranscript)
-        assertEquals("second", received[1].fullTranscript)
-        assertTrue(received[0].conversationId != received[1].conversationId)
+        assertEquals(2, durability.submissions.size)
+        assertEquals("first", durability.submissions[0].first.fullTranscript)
+        assertEquals("second", durability.submissions[1].first.fullTranscript)
+        assertTrue(
+            durability.submissions[0].first.conversationId !=
+                durability.submissions[1].first.conversationId
+        )
+    }
 
-        collector.cancel()
+    @Test
+    fun stageFailed_surfacesErrorMessage() = runBlocking {
+        val session = EmittingFakeSession()
+        val durability = FakeDurability().apply {
+            result = ConversationArtifactSubmissionResult.StageFailed
+        }
+        val controller = controller(session, durability)
+
+        controller.start()
+        session.emit(ConversationEvent.SessionStarted)
+        session.emitTranscript(transcript("hello", isPartial = false))
+        session.emit(ConversationEvent.SessionStopped)
+
+        assertEquals(1, durability.submissions.size)
+        assertEquals("The conversation could not be saved.", controller.errorMessage.value)
+    }
+
+    @Test
+    fun duplicateRejected_doesNotSurfaceError() = runBlocking {
+        val session = EmittingFakeSession()
+        val durability = FakeDurability().apply {
+            result = ConversationArtifactSubmissionResult.DuplicateRejected
+        }
+        val controller = controller(session, durability)
+
+        controller.start()
+        session.emit(ConversationEvent.SessionStarted)
+        session.emitTranscript(transcript("hello", isPartial = false))
+        session.emit(ConversationEvent.SessionStopped)
+
+        assertEquals(1, durability.submissions.size)
+        assertNull(controller.errorMessage.value)
+    }
+
+    @Test
+    fun pendingMetadata_isStampedOnSubmittedArtifact() = runBlocking {
+        val session = EmittingFakeSession()
+        val durability = FakeDurability()
+        val controller = controller(session, durability)
+        val metadata = MemoryBuildMetadata(personId = "person-1")
+
+        controller.setPendingMemoryMetadata(metadata)
+        controller.start()
+        session.emit(ConversationEvent.SessionStarted)
+        session.emitTranscript(transcript("hello", isPartial = false))
+        session.emit(ConversationEvent.SessionStopped)
+
+        assertEquals(metadata, durability.submissions.single().second)
     }
 
     private class FakeSession : ConversationSession {
@@ -234,6 +285,26 @@ class ConversationControllerTest {
 
         override fun stop() {
             stateFlow.value = ConversationState.STOPPED
+        }
+    }
+
+    private class FakeDurability : ConversationArtifactDurabilityCoordinator {
+        val submissions = mutableListOf<Pair<ConversationArtifact, MemoryBuildMetadata>>()
+        var result: ConversationArtifactSubmissionResult =
+            ConversationArtifactSubmissionResult.Accepted
+        private val _status =
+            MutableStateFlow<ConversationMemoryStatus>(ConversationMemoryStatus.Idle)
+
+        override val status: StateFlow<ConversationMemoryStatus> = _status.asStateFlow()
+
+        override fun start() = Unit
+
+        override fun submit(
+            artifact: ConversationArtifact,
+            metadata: MemoryBuildMetadata
+        ): ConversationArtifactSubmissionResult {
+            submissions += artifact to metadata
+            return result
         }
     }
 }

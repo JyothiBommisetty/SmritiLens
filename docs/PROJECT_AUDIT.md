@@ -1,8 +1,8 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `9e44eb6` (Task 5.6 — Approved Unknown Person Promotion). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
-> **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` and `lintDebug` all pass; lint reports version-update notices only, no errors.
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `XXXXXXXX` (Task 5.8 — Conversation Artifact Durability; commit pending, working-tree changes unverified at this hash). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` (267 tests, 0 failures, 0 errors) and `lintDebug` (0 errors, 25 version-update notices only) all pass.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
 ---
@@ -143,7 +143,7 @@ Single-module `app` with a conventional Clean Architecture layout.
 | `feature/faceRegistration` | 5-angle wizard state machine | **Real + DB-derived completion**, resume, retake |
 | `feature/camera` | CameraX preview, ML Kit detection (`feature/camera/analyzer`), validation, capture, embedding persist | **Most complete feature** |
 | `feature/recognition` | "Who Is This?" camera + recognition screen | **Real, compiles, reachable** from Home |
-| `feature/conversation` | Conversation capture & UI | Audio capture (Task 3.1): `feature/conversation/audio/` — `AudioRecorder` + `AudioRecorderImpl` (AudioRecord, focus, off-thread PCM stream), typed `AudioCaptureException`, `AudioCaptureViewModel`, `AudioCaptureScreen`. **Conversation session (Task 3.3)**: `feature/conversation/session/` — `ConversationSession` + `ConversationSessionImpl` (recorder ⇄ recognizer coordination, `ConversationState`, `ConversationEvent`, `ConversationException`, `ConversationController` + `TranscriptAssembler`) and the real `ConversationCaptureScreen` (state, elapsed, live transcript; no summary/keywords). **Conversation artifact (Task 3.4)**: the controller finalizes each ended session into a `ConversationArtifact` (`core/conversation`) emitted on `artifacts`; stubs removed. **Conversation → memory (Task 5.1)**: `ConversationCaptureViewModel` collects `artifacts` and runs each artifact through `ConversationMemoryProcessor` → `ConversationMemoryPipeline` → Room, with snackbar-only `"Saving memory..."` / `"Memory saved"` / stage-safe messages on the existing `SnackbarHost` |
+| `feature/conversation` | Conversation capture & UI | Audio capture (Task 3.1): `feature/conversation/audio/` — `AudioRecorder` + `AudioRecorderImpl` (AudioRecord, focus, off-thread PCM stream), typed `AudioCaptureException`, `AudioCaptureViewModel`, `AudioCaptureScreen`. **Conversation session (Task 3.3)**: `feature/conversation/session/` — `ConversationSession` + `ConversationSessionImpl` (recorder ⇄ recognizer coordination, `ConversationState`, `ConversationEvent`, `ConversationException`, `ConversationController` + `TranscriptAssembler`) and the real `ConversationCaptureScreen` (state, elapsed, live transcript; no summary/keywords). **Conversation artifact (Task 3.4)**: the controller finalizes each ended session into a `ConversationArtifact` (`core/conversation`) and submits it to the Task 5.8 durability coordinator; stubs removed. **Conversation → memory (Task 5.1)**: the artifact is run through `ConversationMemoryProcessor` → `ConversationMemoryPipeline` → Room, with snackbar-only `"Saving memory..."` / `"Memory saved"` / stage-safe messages on the existing `SnackbarHost`. **Durable processing (Task 5.8)**: `feature/conversation/durability/` — `ConversationArtifactDurabilityStore`/`FileConversationArtifactDurabilityStore` (JSON staging in `filesDir/conversation_artifact_staging`, temp-file + rename writes, malformed files skipped) and `ConversationArtifactDurabilityCoordinator`/`ConversationArtifactProcessor` (app-lived worker started in `MemoryAssistantApplication.onCreate`, startup replay of anything still staged, in-process dedup by `conversationId`, bounded retry, staged copy deleted only after the pinned `"Memory saved"` success string). The controller submits every finalized artifact to the coordinator (its `artifacts` flow is gone) and `ConversationCaptureViewModel` observes the coordinator's `status` side channel (see `docs/conversation_artifact_durability.md`) |
 | `feature/memory` | Memory search & UI | **Placeholder** (stub) |
 | `feature/reminders` | Reminders UI | **Placeholder** (stub) |
 | `feature/emergency` | Emergency UI | **Placeholder** (stub) |
@@ -153,7 +153,7 @@ Single-module `app` with a conventional Clean Architecture layout.
 | `core/vision` | `FaceDetectionEngine` + `MLKitFaceDetectionEngine`; `FaceCropper` + `FaceCropperImpl` + `FaceCropException`; `FaceEmbeddingEngine` + `TFLiteFaceEmbeddingEngine` + `FaceModelLoader` + `FaceEmbeddingException`; `EmbeddingComparator` + `CosineSimilarityComparator` + `EmbeddingComparisonException`; `RecognitionEngine` + `RecognitionEngineImpl` + `RecognitionException`; `model/` (`DetectedFace`, `BoundingBox`, `FaceLandmarks`, `HeadPose`, `AlignedFaceImage`, `FaceCropResult`, `FaceEmbedding`, `FaceEmbeddingResult`, `EmbeddingComparisonResult`, `RecognitionCandidate`, `RecognitionResult`, `RecognitionResultKind`) | ML Kit isolated; aligned-face FaceNet embedding (2.4); cosine-similarity comparison (2.5); recognition engine coordinating components via repositories only (2.6); no Room/UI knowledge |
 | `core/audio` | Shared audio contract: `PCMChunk`, `AudioConfiguration` (16 kHz / mono / PCM-16) | Consumed by the Task 3.1 recorder (`feature/conversation/audio`) and the Task 3.2 recognizer (`core/speech`) |
 | `core/speech` | Streaming speech-to-text: `SpeechRecognitionEngine` + `VoskSpeechRecognitionEngine`, `SpeechModelLoader` + `SpeechModelSource`, `SpeechTranscript`, `SpeechRecognitionResult` (`Partial`/`Final`/`Error`), `SpeechRecognitionException` (typed) | Vosk-backed; consumes `Flow<PCMChunk>` from `core/audio`; loaded model reused, sessions serialized, off-main-thread; **consumed** by the Task 3.3 `ConversationSession` |
-| `core/conversation` | Conversation artifact: `ConversationArtifact` (immutable; id, start/end time, duration, `fullTranscript`, `partialTranscriptHistory`, language, metadata), `ConversationBuilder` (partials → history, finals → transcript, `finish()` returns the artifact), `ConversationLanguage`, `ConversationMetadata`, `ConversationArtifactException` (typed) | Pure text assembly — no summarization/keywords/persistence; **consumed** by the Task 3.4 `ConversationController.artifacts` |
+| `core/conversation` | Conversation artifact: `ConversationArtifact` (immutable; id, start/end time, duration, `fullTranscript`, `partialTranscriptHistory`, language, metadata), `ConversationBuilder` (partials → history, finals → transcript, `finish()` returns the artifact), `ConversationLanguage`, `ConversationMetadata`, `ConversationArtifactException` (typed) | Pure text assembly — no summarization/keywords/persistence; **consumed** by the Task 3.4 `ConversationController`, which submits every finished artifact to the Task 5.8 durability coordinator |
 | `core/memory` | Summarization (Task 4.1): `SummarizationEngine` (accepts `ConversationArtifact`), `GemmaSummarizationEngine` (MediaPipe `LlmInference`, off-main, prompt + escaped-string JSON parse, clock seam), `SummaryModelLoader` + `SummaryModelSource` (loads the `.gguf` once, typed `MODEL_NOT_AVAILABLE`/`MODEL_LOAD_FAILURE`), `ConversationSummary` (immutable: title, summary, bulletPoints, generatedAt, processingTimeMillis, modelVersion), `SummarizationResult` (Success/Failure), `SummarizationException` (typed). Keyword extraction (Task 4.2): `KeywordExtractionEngine` (accepts `ConversationSummary`), `RuleBasedKeywordExtractionEngine` (deterministic regex + lexicons, no LLM), `KeywordExtractionResult` (flat `keywords` index + people/places/dates/times/actions/topics + `processingTimeMillis`), `ExtractedEntity`/`ExtractedKeyword`/`ExtractedEntityType` (PERSON/PLACE/DATE/TIME/ACTION/TOPIC/UNKNOWN), `KeywordExtractionException` (typed `INVALID_INPUT`). Memory builder (Task 4.3): `core/memory/builder/` — `MemoryBuilder` (accepts `ConversationSummary` + `KeywordExtractionResult`), `MemoryBuilderImpl` (deterministic, validation: source/title/summary/person/score, pins `SourceType.CONVERSATION`, default importance `0.5f`, pending review from person id), `MemoryDraft` (mirrors the `memories` table: memoryId, personId, title, summary, keywords, dateTime, location, importanceScore, sourceType, isPendingReview, isPositiveMemory), `MemoryBuildResult` (Success/Failure), `MemoryBuildException` (typed), `MemoryIdGenerator` + `UuidMemoryIdGenerator` (DI seam). Memory search (Task 4.5): `core/memory/search/` — `MemorySearchEngine`/`MemorySearchEngineImpl` (deterministic search over the *existing* `MemoryRepository`), `MemorySearchQuery` (text/person/startDate/endDate/keywords/limit, all optional, AND-combined), `MemorySearchResult` + `MemoryMatchReason` (KEY/PERSON/SUMMARY/PARTIAL_KEYWORD/DATE/UNRESTRICTED), `MemorySearchException` (typed `InvalidDateRange`/`InvalidLimit`). Repeated-question detection (Task 4.6): `core/memory/question/` — `RepeatedQuestionDetector`/`RepeatedQuestionDetectorImpl` (read-only; queries the existing `QuestionLogRepository` only, never the DAO; deterministic token Jaccard; tie-break score → newest timestamp → ascending questionId), `QuestionNormalization` (pure text pipeline, no LLM), `RepeatedQuestionResult`, `RepeatedQuestionException` (typed `EmptyQuery`/`InvalidWindow`/`InvalidThreshold`); defaults: 10-minute window, 0.5 inclusive threshold, `repeatCount` read from the matched `QuestionLogEntity.repeatCount` | Domain-driven home of the memory pipeline; **no persistence here** — engines + builder + search bound in `di/MemoryModule`. Conversation→memory orchestration (Task 4.7): `core/memory/pipeline/` — `ConversationMemoryPipeline`/`ConversationMemoryPipelineImpl` (`suspend process(artifact, metadata)`; summarize → extract → build → `MemoryMapper.toEntity()` → `MemoryRepository.insert()`; per-stage typed `ConversationMemoryPipelineException`, cancellation preserved), bound in `di/MemoryModule`, **unconsumed** by any screen; drafts cross into Room only through the Task 4.4 mapper/repository |
 | `core/storage` | `FileStorageManager` — single owner of user-media file lifecycle | New abstraction; **not yet migrated** into features |
 | `core/ai/models`, `core/ai/exceptions` | AI result/error DTOs | Typed error hierarchy |
@@ -506,7 +506,7 @@ unconsumed, and Home still shows fake data.
 | FaceRegistration wizard | ✓ | ✓ persisted embeddings | retake wipes DB rows |
 | CameraPreview | ✓ | ✓ real Room write | error path swallowed |
 | Recognition | ✓ | ✓ Room + engine | reachable via Home "Who Is This?" |
-| Conversation | ✓ capture screen | ✓ session live + memory persisted (Task 5.1) | start/pause/resume/stop, elapsed, live transcript; artifact → pipeline → Room on stop (Task 5.1) |
+| Conversation | ✓ capture screen | ✓ session live + memory persisted (Task 5.1) | start/pause/resume/stop, elapsed, live transcript; artifact durably staged + app-lived processing → Room (Task 5.8) |
 | Memory | ✗ stub | ✗ | |
 | Reminders | ✗ stub | ✗ | |
 | Emergency | ✗ stub | ✗ | |
@@ -646,12 +646,13 @@ file-lifecycle debt.
   - `MIGRATION_1_2` run against a v1 database (verify `face_captures` created, data
     preserved).
   - Room + DAO instrumentation tests for FK CASCADE behaviour.
-- **Invoke the memory pipeline from a real consumer**: Task 4.7's
-  `ConversationMemoryPipeline` now performs the artifact → summary → keywords →
-  `MemoryDraft` → persistence orchestration, but no screen/use case calls it
-  yet; collect `ConversationController.artifacts` and run `process` on
-  conversation end, or explicitly scope the engines out until the memory
-  feature is built.
+- ~~**Invoke the memory pipeline from a real consumer**~~ **Resolved**: Task 5.1
+  wired `ConversationCaptureViewModel` → `ConversationMemoryProcessor` →
+  pipeline → Room, and Task 5.8 made that hand-off durable — every finalized
+  artifact is staged (JSON in `filesDir/conversation_artifact_staging`)
+  **before** processing by an app-lived coordinator that replays staged work
+  on startup, so a destroyed ViewModel or process death cannot discard it (see
+  `docs/conversation_artifact_durability.md`).
 - **Resolve the remaining engine gaps**: implement or remove the contract-only
   `MemorySearchEngine`, `ReminderEngine` and
   `SyncEngine` (none are bindable today).
@@ -723,12 +724,31 @@ file-lifecycle debt.
   `docs/unknown_person_promotion.md`). No schema, migration, dependency or
   navigation change; snackbar-only safe messages; cancellation rethrown.
   See `docs/unknown_person_promotion.md`.
+- **Task 5.8 — Conversation artifact durability (feature commit `XXXXXXXX`,
+  pending):** every finalized `ConversationArtifact` is now staged durably
+  (JSON in `filesDir/conversation_artifact_staging`) **before** any processing,
+  so a destroyed capture ViewModel or process death can no longer discard a
+  completed conversation. `feature/conversation/durability/` adds the
+  `ConversationArtifactDurabilityStore` contract (+
+  `FileConversationArtifactDurabilityStore`: temp-file + rename writes,
+  malformed files skipped, unsafe ids rejected) and the
+  `ConversationArtifactDurabilityCoordinator`/`ConversationArtifactProcessor`
+  app-lived worker — started from `MemoryAssistantApplication.onCreate`,
+  startup replay, in-process `conversationId` dedup, ≤ 3 retries with backoff,
+  staged copy deleted only after the pinned `"Memory saved"` success string,
+  `CancellationException` never swallowed. `ConversationController` submits
+  artifacts through the coordinator (its `artifacts` flow is removed) and
+  `ConversationCaptureViewModel` observes the coordinator's `status` side
+  channel. No schema, migration, dependency or navigation change; exactly-once
+  is intentionally not claimed (crash between insert and staged-delete yields a
+  duplicate memory on replay). See `docs/conversation_artifact_durability.md`.
 
 ---
 
 ## Appendix: git history (evidence of progress)
 
 ```
+XXXXXXXX Task 5.8: Conversation Artifact Durability
 9e44eb6 Task 5.6: Approved Unknown Person Promotion
 eafcd85 Task 5.5: Caregiver Review of Unknown People
 27ef926 Task 5.4: Patient Reminders
@@ -766,8 +786,8 @@ ec62282 Documentation: Project audit with current-state assessment
 ...
 ```
 
-> Audit methodology note: this audit was regenerated against the Task 5.1
+> Audit methodology note: this audit was regenerated against the Task 5.8
 > working tree and re-verified with `.\gradlew.bat :app:assembleDebug`,
 > `:app:testDebugUnitTest`, `:app:compileDebugAndroidTestKotlin`, and
-> `:app:lintDebug` (all `BUILD SUCCESSFUL`; 177 unit tests pass; lint reports
-> version-update notices only).
+> `:app:lintDebug` (all `BUILD SUCCESSFUL`; 267 unit tests pass, 0 failures;
+> lint reports version-update notices only).

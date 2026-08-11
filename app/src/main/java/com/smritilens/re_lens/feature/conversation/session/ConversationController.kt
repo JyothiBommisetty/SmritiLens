@@ -2,18 +2,17 @@ package com.smritilens.re_lens.feature.conversation.session
 
 import com.smritilens.re_lens.core.conversation.ConversationArtifact
 import com.smritilens.re_lens.core.conversation.ConversationBuilder
+import com.smritilens.re_lens.core.memory.builder.MemoryBuildMetadata
+import com.smritilens.re_lens.feature.conversation.durability.ConversationArtifactDurabilityCoordinator
+import com.smritilens.re_lens.feature.conversation.durability.ConversationArtifactSubmissionResult
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlin.coroutines.CoroutineContext
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
@@ -28,17 +27,20 @@ import kotlinx.coroutines.launch
  *  - [liveTranscript] assembles the finalized segments plus the current live
  *    hypothesis into a single readable string (display only — no
  *    summarization or keywords);
- *  - [artifacts] emits one immutable [ConversationArtifact] for every completed
- *    conversation (raw transcript + metadata only — no summarization);
+ *  - every completed conversation is finalized into an immutable
+ *    [ConversationArtifact] (raw transcript + metadata only — no
+ *    summarization) and handed to the [ConversationArtifactDurabilityCoordinator],
+ *    which stages it durably before any processing, so a destroyed ViewModel
+ *    or process death cannot discard it (see `docs/conversation_artifact_durability.md`);
  *  - [errorMessage] surfaces typed failures as a snackbar message.
  *
  * Command failures are swallowed into [errorMessage] so the ViewModel does not
- * need try/catch. Future summarization will consume [artifacts], hooking in
- * here without touching the session.
+ * need try/catch.
  */
 @Singleton
 class ConversationController @Inject constructor(
-    private val session: ConversationSession
+    private val session: ConversationSession,
+    private val durability: ConversationArtifactDurabilityCoordinator
 ) {
 
     /** Test seam: dispatcher on which the controller's collectors run. */
@@ -52,15 +54,6 @@ class ConversationController @Inject constructor(
     private val _liveTranscript = MutableStateFlow("")
     val liveTranscript: StateFlow<String> = _liveTranscript.asStateFlow()
 
-    private val _artifacts = MutableSharedFlow<ConversationArtifact>(
-        replay = 0,
-        extraBufferCapacity = 16,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST
-    )
-
-    /** Completed conversation artifacts, one per ended session. */
-    val artifacts: Flow<ConversationArtifact> = _artifacts.asSharedFlow()
-
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
@@ -68,6 +61,18 @@ class ConversationController @Inject constructor(
 
     /** Active artifact builder, created per session and cleared on finish. */
     private var builder: ConversationBuilder? = null
+
+    /**
+     * Build context stamped onto the next finalized artifact. Set by the
+     * capture screen's ViewModel (which knows the resolved person id) before
+     * a session starts; survives the session so [durability] can replay it.
+     */
+    private var pendingMemoryMetadata: MemoryBuildMetadata = MemoryBuildMetadata()
+
+    /** Sets the build context for the next finalized artifact. */
+    fun setPendingMemoryMetadata(metadata: MemoryBuildMetadata) {
+        pendingMemoryMetadata = metadata
+    }
 
     /**
      * Establishes the event/transcript subscriptions on first use (the session
@@ -139,15 +144,24 @@ class ConversationController @Inject constructor(
 
     /**
      * Finalizes the active builder into a completed [ConversationArtifact] and
-     * emits it. Safe to call more than once: the builder is nulled here, so a
-     * second invocation (e.g. an [ConversationEvent.Error] after a stop) is a
-     * no-op.
+     * submits it for durable processing. Safe to call more than once: the
+     * builder is nulled here, so a second invocation (e.g. an
+     * [ConversationEvent.Error] after a stop) is a no-op. The artifact is
+     * staged by [durability] *before* any pipeline work, so its lifetime no
+     * longer depends on the UI.
      */
     private fun finalizeArtifact() {
         val current = builder ?: return
         builder = null
         runCatching { current.finish(session.elapsedMillis.value) }
-            .onSuccess { _artifacts.tryEmit(it) }
+            .onSuccess { artifact ->
+                when (durability.submit(artifact, pendingMemoryMetadata)) {
+                    ConversationArtifactSubmissionResult.Accepted -> Unit
+                    ConversationArtifactSubmissionResult.DuplicateRejected -> Unit
+                    ConversationArtifactSubmissionResult.StageFailed ->
+                        _errorMessage.value = ARTIFACT_STAGE_FAILED_MESSAGE
+                }
+            }
             .onFailure {
                 _errorMessage.value =
                     it.message ?: "The conversation could not be finalized."
@@ -156,5 +170,9 @@ class ConversationController @Inject constructor(
 
     private fun onCommandFailure(e: Throwable) {
         _errorMessage.value = e.message ?: "The conversation session failed."
+    }
+
+    private companion object {
+        const val ARTIFACT_STAGE_FAILED_MESSAGE = "The conversation could not be saved."
     }
 }

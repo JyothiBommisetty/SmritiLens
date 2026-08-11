@@ -350,10 +350,11 @@ Design system (Task 1.0) — see `docs/design_system.md` for the full reference
   today: `SplashViewModel` (auto-advance), `HomeViewModel` (dashboard clock +
   Room memories via `MemoryRepository`), the four people ViewModels (list,
   detail, register, edit), `FaceRegistrationViewModel` (wizard step machine),
-  `CameraViewModel` (permission + preview states), and
-  `ConversationCaptureViewModel` (session + artifact → memory processing via
-  `ConversationMemoryProcessor`), and `MemoryViewModel` (text search over the
-  `MemorySearchEngine`).
+  `CameraViewModel` (permission + preview states),
+  `ConversationCaptureViewModel` (session + artifact → durable submission via
+  the app-lived `ConversationArtifactDurabilityCoordinator`, observing its
+  `status` side channel for the existing snackbar), and `MemoryViewModel`
+  (text search over the `MemorySearchEngine`).
 - `di/DatabaseModule` — Hilt `SingletonComponent` module providing the singleton
   `MemoryAssistantDatabase`, all eight DAOs, the `MIGRATION_1_2` schema
   migration, and `@Binds` bindings from each `data/repository/*Impl` to its
@@ -361,6 +362,13 @@ Design system (Task 1.0) — see `docs/design_system.md` for the full reference
 - `di/CameraModule` — `@Binds` `CameraController` to `CameraControllerImpl`
   (`@Singleton`, `@ApplicationContext` injected) and `FaceDetectionEngine` to
   `MLKitFaceDetectionEngine` (unscoped, one per `CameraViewModel`).
+- `di/ConversationDurabilityModule` — Hilt `object` module (Task 5.8) binding
+  `ConversationArtifactDurabilityStore` to the JSON-file-backed
+  `FileConversationArtifactDurabilityStore`
+  (`filesDir/conversation_artifact_staging`) and
+  `ConversationArtifactDurabilityCoordinator` to the app-lived
+  `ConversationArtifactProcessor` (wrapping the existing
+  `ConversationMemoryProcessor`).
 
 ## Build Verification
 
@@ -517,7 +525,9 @@ only (`NewerVersionAvailable`, `GradleDependency`, `AndroidGradlePluginVersion`,
   `ConversationController.artifacts`, and emits snackbar-only
   `"Saving memory..."` / result messages on a separate one-shot
   `memoryMessage` state (the existing `errorMessage` mechanism is untouched);
-  `ConversationCaptureScreen` shows it through the existing `SnackbarHost`.
+  `ConversationCaptureScreen` shows it through the existing `SnackbarHost`
+  (Task 5.8 moved this artifact hand-off into the app-lived durability
+  coordinator — see below).
   On Home, `HomeViewModel` injects `MemoryRepository` and rebuilds the dashboard
   from `observeAll()` combined with the 60 s clock; `feature/home`
   `HomeMemoryMapper` (pure) maps `MemoryEntity` → `HomeUiState.MemoryItem`
@@ -539,9 +549,31 @@ only (`NewerVersionAvailable`, `GradleDependency`, `AndroidGradlePluginVersion`,
   Idle/Empty/Error), and the pure `MemoryResultMapper` (`MemorySearchResult`
   → `MemoryItem` → `MemoryCard`; title derived from summary, `Today`/
   `Yesterday`/`MMMM d` dates via the same convention as `HomeMemoryMapper`,
-  current date taken as an explicit input for determinism). 8 pure-JVM mapper
+  current date taken as an explicit input for determinism).   8 pure-JVM mapper
   tests. The Task 4.5 engine is now consumed by a feature. See
   `docs/memory_search_ui.md`.
+- Task 5.8 added **no** dependencies and **no schema change** (feature commit
+  `XXXXXXXX`, pending): durable conversation-artifact processing. New
+  `feature/conversation/durability/` — `ConversationArtifactDurabilityStore`
+  (stage / pending / complete) with the JSON-file-backed
+  `FileConversationArtifactDurabilityStore`
+  (`filesDir/conversation_artifact_staging`, temp-file + rename writes so
+  readers only see complete files, malformed files skipped, unsafe ids
+  rejected), and `ConversationArtifactDurabilityCoordinator` +
+  `ConversationArtifactProcessor` — an app-lived worker (own `CoroutineScope`,
+  idempotent `start()` called from `MemoryAssistantApplication.onCreate`) that
+  replays anything still staged on startup, dedups by `conversationId`
+  in-process, retries up to 3 times with backoff, deletes the staged copy only
+  after the pipeline reports the pinned `"Memory saved"` success string
+  (keeping it otherwise for the next restart), and never swallows
+  `CancellationException`. `ConversationController` now submits every finalized
+  artifact to the coordinator — its `artifacts` flow is removed — and
+  `ConversationCaptureViewModel` observes the coordinator's broadcast `status`
+  side channel (`"Saving memory..."` / `"Memory saved"` / stage-safe failure)
+  instead of running the pipeline itself. Wired via `di/ConversationDurabilityModule`
+  (Hilt `object`). 20 new pure-JVM tests (9 store + 11 processor), plus
+  `ConversationControllerTest` extended to 10 (recording fake coordinator). See
+  `docs/conversation_artifact_durability.md`.
 - No TODOs, no fake implementations, no commented-out code. Placeholder AI
   engines throw `UnsupportedOperationException("Not implemented yet.")`.
 - `domain/usecase` and `core/util` remain reserved empty packages via

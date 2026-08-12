@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `b61610b` (a doc-fix commit on top of Task 5.10 — Model Provisioning). Task 5.11 (conversation-derived reminder creation) is present in the working tree but **uncommitted**. Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `f147ef4` (Task 5.11 — Reminder Extraction and Persistence). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` (313 tests, 0 failures, 0 errors), `compileDebugAndroidTestKotlin` and `lintDebug` (0 errors, 25 version-update notices only) all pass.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -740,7 +740,7 @@ debt.
 **Milestone 2 — Operational household & reminders**
 - Implement `ReminderEngine`, wire scheduling/notification; `reminders` table
   read/write from Home. Caregiver pairing (`pair_configs`) + minimal `SyncEngine`.
-- **Reminder creation is now done (Task 5.11, working tree, uncommitted);**
+- **Reminder creation is now done (Task 5.11, feature commit `f147ef4`);**
   scheduling/notification is explicitly **out of scope** for the deterministic
   engine (see `docs/reminder_extraction.md`). Read/write of the `reminders`
   table is live (Task 5.4 read card + Task 5.11 write path).
@@ -779,8 +779,8 @@ debt.
   channel. No schema, migration, dependency or navigation change; exactly-once
   is intentionally not claimed (crash between insert and staged-delete yields a
    duplicate memory on replay). See `docs/conversation_artifact_durability.md`.
-- **Task 5.11 — Conversation-derived reminder creation (working tree,
-  uncommitted):** the Task 5.8 durability worker now asks a deterministic
+- **Task 5.11 — Conversation-derived reminder creation (feature commit
+  `f147ef4`):** the Task 5.8 durability worker now asks a deterministic
   `core/memory/reminder/ReminderEngine` (`DeterministicReminderEngine`,
   bound in `MemoryModule`) after every successful memory persistence, maps the
   typed result through `ReminderMapper.toEntity(draft, conversationId)` and
@@ -798,6 +798,7 @@ debt.
 ## Appendix: git history (evidence of progress)
 
 ```
+f147ef4 Task 5.11: Reminder Extraction and Persistence
 b61610b Documentation: Fix audit HEAD and appendix hashes for Task 5.10
 5af4c7e Task 5.10: Model Provisioning
 78a27b8 Task 5.8: Conversation Artifact Durability
@@ -839,7 +840,7 @@ ec62282 Documentation: Project audit with current-state assessment
 ```
 
 > Audit methodology note: this audit was regenerated against the Task 5.11
-> working tree (Task 5.11 changes are uncommitted) and re-verified with
+> feature commit (`f147ef4`) and re-verified with
 > `.\gradlew.bat :app:assembleDebug`,
 > `:app:testDebugUnitTest`, `:app:compileDebugAndroidTestKotlin`, and
 > `:app:lintDebug` (all `BUILD SUCCESSFUL`; 313 unit tests pass, 0 failures;

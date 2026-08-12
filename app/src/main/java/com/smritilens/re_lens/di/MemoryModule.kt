@@ -14,6 +14,8 @@ import com.smritilens.re_lens.core.memory.pipeline.ConversationMemoryPipeline
 import com.smritilens.re_lens.core.memory.pipeline.ConversationMemoryPipelineImpl
 import com.smritilens.re_lens.core.memory.question.RepeatedQuestionDetector
 import com.smritilens.re_lens.core.memory.question.RepeatedQuestionDetectorImpl
+import com.smritilens.re_lens.core.memory.reminder.DeterministicReminderEngine
+import com.smritilens.re_lens.core.memory.reminder.ReminderEngine
 import com.smritilens.re_lens.core.memory.search.MemorySearchEngine
 import com.smritilens.re_lens.core.memory.search.MemorySearchEngineImpl
 import dagger.Binds
@@ -61,6 +63,12 @@ abstract class MemoryModule {
     abstract fun bindMemorySearchEngine(
         impl: MemorySearchEngineImpl
     ): MemorySearchEngine
+
+    @Binds
+    @Singleton
+    abstract fun bindReminderEngine(
+        impl: DeterministicReminderEngine
+    ): ReminderEngine
 
     @Binds
     @Singleton

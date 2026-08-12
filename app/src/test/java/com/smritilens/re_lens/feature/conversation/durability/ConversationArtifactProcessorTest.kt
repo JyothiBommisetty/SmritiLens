@@ -7,13 +7,23 @@ import com.smritilens.re_lens.core.memory.builder.MemoryBuildMetadata
 import com.smritilens.re_lens.core.memory.pipeline.ConversationMemoryPipeline
 import com.smritilens.re_lens.core.memory.pipeline.ConversationMemoryPipelineException
 import com.smritilens.re_lens.core.memory.pipeline.ConversationMemoryPipelineResult
+import com.smritilens.re_lens.core.memory.reminder.ReminderDraft
+import com.smritilens.re_lens.core.memory.reminder.ReminderEngine
+import com.smritilens.re_lens.core.memory.reminder.ReminderExtractionException
+import com.smritilens.re_lens.core.memory.reminder.ReminderExtractionResult
 import com.smritilens.re_lens.core.model.SourceType
 import com.smritilens.re_lens.data.local.entity.MemoryEntity
+import com.smritilens.re_lens.data.local.entity.ReminderEntity
+import com.smritilens.re_lens.data.mapper.ReminderMapper
+import com.smritilens.re_lens.domain.repository.ReminderRepository
 import com.smritilens.re_lens.feature.conversation.session.ConversationMemoryProcessor
+import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,11 +44,15 @@ class ConversationArtifactProcessorTest {
     private fun processor(
         store: FakeStore,
         pipeline: FakeConversationMemoryPipeline,
+        reminders: FakeReminderRepository = FakeReminderRepository(store.events),
+        engine: FakeReminderEngine = FakeReminderEngine(ReminderExtractionResult.NoReminder),
         retryDelayMillis: Long = 0L
     ): ConversationArtifactProcessor =
         ConversationArtifactProcessor(
             store = store,
             memoryProcessor = ConversationMemoryProcessor(pipeline),
+            reminderEngine = engine,
+            reminderRepository = reminders,
             retryDelayMillis = retryDelayMillis
         ).apply {
             coroutineContext = SupervisorJob() + Dispatchers.Unconfined
@@ -252,6 +266,124 @@ class ConversationArtifactProcessorTest {
         assertEquals(listOf(ARTIFACT.conversationId), store.completedIds)
     }
 
+    @Test
+    fun success_withReminderIntent_persistsReminderBeforeCompletingArtifact() {
+        val store = FakeStore()
+        val pipeline = FakeConversationMemoryPipeline()
+        pipeline.events = store.events
+        val reminders = FakeReminderRepository(store.events)
+        val engine = FakeReminderEngine(REMINDER_SUCCESS)
+        val processor = processor(store, pipeline, reminders, engine)
+
+        processor.submit(ARTIFACT, METADATA)
+
+        assertEquals(1, reminders.stored.size)
+        assertEquals(listOf("stage", "process", "reminder-insert", "complete"), store.events)
+        assertEquals(listOf(ARTIFACT.conversationId), store.completedIds)
+        assertTrue(store.pending().isEmpty())
+    }
+
+    @Test
+    fun success_withNoReminderIntent_persistsNoReminder() {
+        val store = FakeStore()
+        val pipeline = FakeConversationMemoryPipeline()
+        val reminders = FakeReminderRepository(store.events)
+        val processor = processor(store, pipeline, reminders)
+
+        processor.submit(ARTIFACT, METADATA)
+
+        assertTrue(reminders.stored.isEmpty())
+        assertEquals(listOf(ARTIFACT.conversationId), store.completedIds)
+    }
+
+    @Test
+    fun extractionFailure_stillCompletesArtifactAndReportsError() {
+        val store = FakeStore()
+        val pipeline = FakeConversationMemoryPipeline()
+        val reminders = FakeReminderRepository(store.events)
+        val engine = FakeReminderEngine(
+            ReminderExtractionResult.Failure(
+                ReminderExtractionException.InvalidTranscript("blank transcript")
+            )
+        )
+        val processor = processor(store, pipeline, reminders, engine)
+        val errors = mutableListOf<String>()
+        processor.onReminderError = { errors += it }
+
+        processor.submit(ARTIFACT, METADATA)
+
+        assertTrue(reminders.stored.isEmpty())
+        assertEquals(listOf(ARTIFACT.conversationId), store.completedIds)
+        assertTrue(store.pending().isEmpty())
+        assertEquals(listOf("blank transcript"), errors)
+    }
+
+    @Test
+    fun reminderPersistenceFailure_doesNotBreakDurability() {
+        val store = FakeStore()
+        val pipeline = FakeConversationMemoryPipeline()
+        val reminders = FakeReminderRepository(store.events).apply { failInsert = true }
+        val engine = FakeReminderEngine(REMINDER_SUCCESS)
+        val processor = processor(store, pipeline, reminders, engine)
+        val errors = mutableListOf<String>()
+        processor.onReminderError = { errors += it }
+        val transitions = mutableListOf<ConversationMemoryStatus>()
+        processor.onStatus = { transitions += it }
+
+        processor.submit(ARTIFACT, METADATA)
+
+        assertEquals(listOf(ARTIFACT.conversationId), store.completedIds)
+        assertTrue(store.pending().isEmpty())
+        assertTrue(errors.single().contains("Reminder persistence failed"))
+        assertEquals(
+            listOf(
+                ConversationMemoryStatus.Processing,
+                ConversationMemoryStatus.Saved("Memory saved"),
+                ConversationMemoryStatus.Idle
+            ),
+            transitions
+        )
+    }
+
+    @Test
+    fun reminderPersistenceCancellation_propagatesAndKeepsStagedCopy() {
+        val store = FakeStore()
+        val pipeline = FakeConversationMemoryPipeline()
+        val reminders = FakeReminderRepository(store.events).apply { cancelInsert = true }
+        val engine = FakeReminderEngine(REMINDER_SUCCESS)
+        val processor = processor(store, pipeline, reminders, engine)
+        val transitions = mutableListOf<ConversationMemoryStatus>()
+        processor.onStatus = { transitions += it }
+
+        processor.submit(ARTIFACT, METADATA)
+
+        assertTrue(store.completedIds.isEmpty())
+        assertEquals(
+            listOf(ARTIFACT.conversationId),
+            store.pending().map { it.artifact.conversationId }
+        )
+        assertTrue(transitions.none { it is ConversationMemoryStatus.Saved })
+    }
+
+    @Test
+    fun replayOfAlreadyRemindedArtifact_doesNotInsertDuplicate() {
+        val store = FakeStore()
+        val draft = (REMINDER_SUCCESS as ReminderExtractionResult.Success).draft
+        val reminders = FakeReminderRepository(store.events).apply {
+            stored[ReminderMapper.toEntity(draft, ARTIFACT.conversationId).reminderId] =
+                ReminderMapper.toEntity(draft, ARTIFACT.conversationId)
+        }
+        assertTrue(store.stage(ARTIFACT, METADATA))
+        val engine = FakeReminderEngine(REMINDER_SUCCESS)
+        val processor = processor(store, FakeConversationMemoryPipeline(), reminders, engine)
+
+        processor.start()
+
+        assertEquals(1, reminders.stored.size)
+        assertEquals(listOf(ARTIFACT.conversationId), store.completedIds)
+        assertTrue(store.pending().isEmpty())
+    }
+
     private class FakeStore : ConversationArtifactDurabilityStore {
         val events = mutableListOf<String>()
         val staged = mutableMapOf<String, StagedConversationArtifact>()
@@ -298,6 +430,48 @@ class ConversationArtifactProcessorTest {
         }
     }
 
+    private class FakeReminderEngine(
+        var result: ReminderExtractionResult
+    ) : ReminderEngine {
+        var calls = 0
+        override fun extractReminder(
+            transcript: String,
+            anchorDate: LocalDate
+        ): ReminderExtractionResult {
+            calls++
+            return result
+        }
+    }
+
+    private class FakeReminderRepository(
+        val events: MutableList<String>
+    ) : ReminderRepository {
+        val stored = mutableMapOf<String, ReminderEntity>()
+        var failInsert = false
+        var cancelInsert = false
+
+        override fun observeAll(): Flow<List<ReminderEntity>> =
+            flowOf(stored.values.sortedBy { it.reminderTime })
+
+        override suspend fun getById(reminderId: String): ReminderEntity? = stored[reminderId]
+
+        override suspend fun insert(reminder: ReminderEntity): Long {
+            if (cancelInsert) throw CancellationException("reminder cancelled")
+            if (failInsert) throw IllegalStateException("database unavailable")
+            events += "reminder-insert"
+            stored[reminder.reminderId] = reminder
+            return 1L
+        }
+
+        override suspend fun update(reminder: ReminderEntity) {
+            stored[reminder.reminderId] = reminder
+        }
+
+        override suspend fun delete(reminder: ReminderEntity) {
+            stored.remove(reminder.reminderId)
+        }
+    }
+
     private companion object {
         val ARTIFACT = ConversationArtifact(
             conversationId = "conv-1",
@@ -340,6 +514,14 @@ class ConversationArtifactProcessorTest {
             durationMillis = 950L,
             language = ConversationLanguage.ENGLISH,
             memory = MEMORY
+        )
+
+        val REMINDER_SUCCESS: ReminderExtractionResult = ReminderExtractionResult.Success(
+            ReminderDraft(
+                title = "Take medicine",
+                description = null,
+                scheduledTime = LocalDateTime.of(2026, 8, 11, 21, 0)
+            )
         )
     }
 }

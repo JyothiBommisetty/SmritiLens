@@ -253,8 +253,10 @@ HomeScreen (existing MemoryCard / EmptyState / PositiveMemoryCard)
 - **Positive memory:** the newest memory with `isPositiveMemory == true`
   contributes its summary; when none exists a neutral fallback string is shown —
   nothing is fabricated.
-- The next-reminder card keeps its placeholder (`SAMPLE_NEXT_REMINDER`);
-  reminders are not Room-backed in this task.
+- The next-reminder card was a placeholder at Task 5.1; it has been Room-backed
+  since Task 5.4 (`HomeReminderMapper` reads `ReminderRepository.observeAll()`),
+  and the write side landed with Task 5.11 (the conversation durability worker
+  derives and persists reminders — see below).
 
 `HomeScreen.kt` and `HomeUiState.kt` are unchanged; only `HomeViewModel` and the
 new pure `HomeMemoryMapper` changed.
@@ -272,3 +274,28 @@ mocking framework):
   newest-first ordering, newest-positive selection, fallback when none.
 
 Both consumers change no engine, repository, DAO, Room schema or migration.
+
+## Reminder derivation from the pipeline (Task 5.11)
+
+The pipeline itself is untouched — reminder creation happens **one stage
+later**, in the Task 5.8 durability worker, after the pipeline reports
+`"Memory saved"` and before the staged artifact is deleted:
+
+```
+ConversationArtifactProcessor
+   │  summarize → extract → build → MemoryRepository.insert  (pipeline)
+   ▼  "Memory saved"
+ReminderEngine.extractReminder(transcript, anchorDate)         (Task 5.11)
+   ▼  ReminderDraft (or NoReminder / Failure)
+ReminderMapper.toEntity(draft, conversationId)
+   ▼
+ReminderRepository.insert  (guarded by getById; deterministic UUID)
+```
+
+This keeps the pipeline's exact-once-of-its-own contract and single
+responsibility: the pipeline persists a memory, the durability worker derives a
+reminder from the same artifact. Reminder derivation is best-effort and
+non-fatal — it never blocks or fails the memory persistence that precedes it.
+See `docs/reminder_extraction.md` (engine syntax/semantics) and
+`docs/conversation_artifact_durability.md` (ordering, retry, replay and the
+crash window).

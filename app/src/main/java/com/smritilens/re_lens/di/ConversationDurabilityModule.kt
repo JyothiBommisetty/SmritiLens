@@ -2,6 +2,8 @@ package com.smritilens.re_lens.di
 
 import android.content.Context
 import com.smritilens.re_lens.core.memory.pipeline.ConversationMemoryPipeline
+import com.smritilens.re_lens.core.memory.reminder.ReminderEngine
+import com.smritilens.re_lens.domain.repository.ReminderRepository
 import com.smritilens.re_lens.feature.conversation.durability.ConversationArtifactDurabilityCoordinator
 import com.smritilens.re_lens.feature.conversation.durability.ConversationArtifactDurabilityStore
 import com.smritilens.re_lens.feature.conversation.durability.ConversationArtifactProcessor
@@ -37,11 +39,15 @@ object ConversationDurabilityModule {
     @Singleton
     fun provideConversationArtifactDurabilityCoordinator(
         store: ConversationArtifactDurabilityStore,
-        pipeline: ConversationMemoryPipeline
+        pipeline: ConversationMemoryPipeline,
+        reminderEngine: ReminderEngine,
+        reminderRepository: ReminderRepository
     ): ConversationArtifactDurabilityCoordinator =
         ConversationArtifactProcessor(
             store = store,
-            memoryProcessor = ConversationMemoryProcessor(pipeline)
+            memoryProcessor = ConversationMemoryProcessor(pipeline),
+            reminderEngine = reminderEngine,
+            reminderRepository = reminderRepository
         )
 
     private const val STAGING_DIR_NAME = "conversation_artifact_staging"

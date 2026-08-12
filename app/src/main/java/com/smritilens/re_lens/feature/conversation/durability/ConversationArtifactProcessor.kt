@@ -2,7 +2,13 @@ package com.smritilens.re_lens.feature.conversation.durability
 
 import com.smritilens.re_lens.core.conversation.ConversationArtifact
 import com.smritilens.re_lens.core.memory.builder.MemoryBuildMetadata
+import com.smritilens.re_lens.core.memory.reminder.ReminderEngine
+import com.smritilens.re_lens.core.memory.reminder.ReminderExtractionResult
+import com.smritilens.re_lens.data.mapper.ReminderMapper
+import com.smritilens.re_lens.domain.repository.ReminderRepository
 import com.smritilens.re_lens.feature.conversation.session.ConversationMemoryProcessor
+import java.time.Instant
+import java.time.ZoneOffset
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.CoroutineContext
@@ -59,10 +65,28 @@ import kotlinx.coroutines.launch
  * [status] is a broadcast-only [StateFlow] that drives the capture screen's
  * existing `"Saving memory..."` / `"Memory saved"` / stage-safe failure
  * snackbars. The UI reads it; it never controls artifact lifetime.
+ *
+ * ## Reminder derivation (Task 5.11)
+ *
+ * After the pipeline reports memory success — and **before** the staged copy
+ * is deleted — the processor asks the deterministic [ReminderEngine] to
+ * extract a reminder from the transcript. A successful extraction is mapped
+ * with [ReminderMapper] and persisted through [ReminderRepository] only if no
+ * entity with the derived id exists yet (an application-level at-least-once
+ * guard; see `docs/reminder_extraction.md` for the residual crash window).
+ * Reminder derivation is best-effort by design:
+ *
+ * - `NoReminder` and typed extraction failures never touch the artifact.
+ * - A persistence failure is reported through the [onReminderError] seam and
+ *   **never** fails the durable artifact: the memory is still saved, the
+ *   staged copy is still completed, and [CancellationException] still
+ *   propagates unchanged.
  */
 internal class ConversationArtifactProcessor(
     private val store: ConversationArtifactDurabilityStore,
     private val memoryProcessor: ConversationMemoryProcessor,
+    private val reminderEngine: ReminderEngine,
+    private val reminderRepository: ReminderRepository,
     private val retryDelayMillis: Long = DEFAULT_RETRY_DELAY_MS
 ) : ConversationArtifactDurabilityCoordinator {
 
@@ -76,6 +100,13 @@ internal class ConversationArtifactProcessor(
      * worker runs synchronously on an unconfined dispatcher).
      */
     internal var onStatus: (ConversationMemoryStatus) -> Unit = {}
+
+    /**
+     * Test seam: reports a non-fatal reminder-derivation failure (extraction
+     * persistence error) so pure-JVM tests can assert that a reminder failure
+     * never breaks the durable artifact. Empty in production.
+     */
+    internal var onReminderError: (String) -> Unit = {}
 
     private val started = AtomicBoolean(false)
     private var scope: CoroutineScope? = null
@@ -140,6 +171,7 @@ internal class ConversationArtifactProcessor(
         while (true) {
             val message = memoryProcessor.process(staged.artifact, staged.metadata)
             if (message == MEMORY_SAVED_MESSAGE) {
+                persistReminderIfAny(staged)
                 store.complete(staged.artifact.conversationId)
                 setStatus(ConversationMemoryStatus.Saved(message))
                 return
@@ -151,6 +183,43 @@ internal class ConversationArtifactProcessor(
             attempt += 1
             if (retryDelayMillis > 0) {
                 delay(retryDelayMillis * attempt)
+            }
+        }
+    }
+
+    /**
+     * Best-effort, deterministic reminder derivation for a successfully saved
+     * artifact. The bare-time anchor date comes from the artifact's end time
+     * (UTC) — never the wall clock — so replay reproduces the same schedule.
+     *
+     * The persistence is at-least-once aware: the derived `reminderId` is
+     * deterministic, so a replayed artifact checks for an existing id before
+     * inserting and cannot create an obvious duplicate. Any failure here is
+     * non-fatal: the artifact has already been durably saved as a memory, and
+     * its staged copy must still be completed.
+     */
+    private suspend fun persistReminderIfAny(staged: StagedConversationArtifact) {
+        val anchorDate = Instant.ofEpochMilli(staged.artifact.endTime)
+            .atZone(ZoneOffset.UTC)
+            .toLocalDate()
+        when (val result =
+            reminderEngine.extractReminder(staged.artifact.fullTranscript, anchorDate)) {
+            is ReminderExtractionResult.NoReminder -> return
+            is ReminderExtractionResult.Failure -> {
+                onReminderError(result.error.message ?: "Reminder extraction failed")
+                return
+            }
+            is ReminderExtractionResult.Success -> {
+                val entity = ReminderMapper.toEntity(result.draft, staged.artifact.conversationId)
+                try {
+                    if (reminderRepository.getById(entity.reminderId) == null) {
+                        reminderRepository.insert(entity)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    onReminderError("Reminder persistence failed: ${e.message}")
+                }
             }
         }
     }

@@ -16,7 +16,8 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class RemindersViewModel @Inject constructor(
     private val reminderRepository: ReminderRepository,
-    private val reminderCompletionManager: ReminderCompletionManager
+    private val reminderCompletionManager: ReminderCompletionManager,
+    private val reminderDeletionManager: ReminderDeletionManager
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<RemindersUiState>(RemindersUiState.Loading)
@@ -93,6 +94,65 @@ class RemindersViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Deletes [reminderId] through [ReminderDeletionManager] after user
+     * confirmation (managed by the screen).
+     *
+     * Repeated taps are ignored while that reminder's delete write is in
+     * flight, so a single reminder cannot be deleted twice. A failed write
+     * keeps the list intact and surfaces only a fixed safe message; a missing
+     * reminder simply clears the busy state because the Room flow has already
+     * removed it.
+     */
+    fun delete(reminderId: String) {
+        val current = _uiState.value
+        if (current !is RemindersUiState.Ready) return
+        if (reminderId in current.deletingIds) return
+
+        _uiState.update { state ->
+            if (state is RemindersUiState.Ready) {
+                state.copy(
+                    deletingIds = state.deletingIds + reminderId,
+                    deletionError = null
+                )
+            } else {
+                state
+            }
+        }
+
+        viewModelScope.launch {
+            try {
+                when (reminderDeletionManager.delete(reminderId)) {
+                    ReminderDeletionResult.Deleted,
+                    ReminderDeletionResult.NotFound -> clearDeleting(reminderId)
+
+                    ReminderDeletionResult.Failed -> _uiState.update { state ->
+                        if (state is RemindersUiState.Ready) {
+                            state.copy(
+                                deletingIds = state.deletingIds - reminderId,
+                                deletionError = UNABLE_TO_DELETE_MESSAGE
+                            )
+                        } else {
+                            state
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            }
+        }
+    }
+
+    private fun clearDeleting(reminderId: String) {
+        _uiState.update { state ->
+            if (state is RemindersUiState.Ready) {
+                state.copy(deletingIds = state.deletingIds - reminderId)
+            } else {
+                state
+            }
+        }
+    }
+
     private fun RemindersUiState.withReminders(reminders: List<ReminderEntity>): RemindersUiState =
         if (reminders.isEmpty()) {
             RemindersUiState.Empty
@@ -101,12 +161,15 @@ class RemindersViewModel @Inject constructor(
             RemindersUiState.Ready(
                 reminders = reminders.map(RemindersMapper::toItem),
                 completingIds = current?.completingIds.orEmpty(),
-                completionError = current?.completionError
+                completionError = current?.completionError,
+                deletingIds = current?.deletingIds.orEmpty(),
+                deletionError = current?.deletionError
             )
         }
 
     private companion object {
         const val UNABLE_TO_LOAD_MESSAGE = "Unable to load reminders."
         const val UNABLE_TO_COMPLETE_MESSAGE = "Unable to mark reminder as completed."
+        const val UNABLE_TO_DELETE_MESSAGE = "Unable to delete reminder."
     }
 }

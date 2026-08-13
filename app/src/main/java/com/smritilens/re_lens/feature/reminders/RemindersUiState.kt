@@ -17,11 +17,17 @@ sealed interface RemindersUiState {
      *   flight; their action is disabled until the Room flow re-emits.
      * @param completionError a fixed, safe message shown when a completion
      *   write fails; the list itself stays intact.
+     * @param deletingIds ids of reminders whose delete write is in flight;
+     *   their action is disabled until the Room flow re-emits.
+     * @param deletionError a fixed, safe message shown when a delete write
+     *   fails; the list itself stays intact.
      */
     data class Ready(
         val reminders: List<ReminderItem>,
         val completingIds: Set<String> = emptySet(),
-        val completionError: String? = null
+        val completionError: String? = null,
+        val deletingIds: Set<String> = emptySet(),
+        val deletionError: String? = null
     ) : RemindersUiState
 
     data class Error(

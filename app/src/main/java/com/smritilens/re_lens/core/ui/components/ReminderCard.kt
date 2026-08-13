@@ -33,7 +33,9 @@ fun ReminderCard(
     status: ReminderStatus,
     modifier: Modifier = Modifier,
     onComplete: (() -> Unit)? = null,
-    isCompleting: Boolean = false
+    isCompleting: Boolean = false,
+    onDelete: (() -> Unit)? = null,
+    isDeleting: Boolean = false
 ) {
     val colors = MaterialTheme.colorScheme
     Card(
@@ -80,6 +82,24 @@ fun ReminderCard(
                         text = if (isCompleting) "Marking done…" else "Mark done",
                         onClick = onComplete,
                         enabled = !isCompleting
+                    )
+                }
+            }
+            if (onDelete != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = Dimensions.CardContentPadding,
+                            end = Dimensions.CardContentPadding,
+                            bottom = Dimensions.CardContentPadding
+                        ),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    SecondaryButton(
+                        text = if (isDeleting) "Deleting…" else "Delete",
+                        onClick = onDelete,
+                        enabled = !isDeleting
                     )
                 }
             }

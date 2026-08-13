@@ -12,10 +12,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.smritilens.re_lens.core.model.ReminderStatus
 import com.smritilens.re_lens.core.ui.components.AppScaffold
+import com.smritilens.re_lens.core.ui.components.ConfirmationDialog
 import com.smritilens.re_lens.core.ui.components.EmptyState
 import com.smritilens.re_lens.core.ui.components.LoadingIndicator
 import com.smritilens.re_lens.core.ui.components.ReminderCard
@@ -26,6 +30,7 @@ import com.smritilens.re_lens.core.ui.theme.cardBody
 fun RemindersScreen(onBack: () -> Unit) {
     val viewModel: RemindersViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsState()
+    var pendingDeleteId by remember { mutableStateOf<String?>(null) }
 
     AppScaffold(title = "Reminders", onBack = onBack) {
         when (val state = uiState) {
@@ -42,9 +47,25 @@ fun RemindersScreen(onBack: () -> Unit) {
                 reminders = state.reminders,
                 completingIds = state.completingIds,
                 completionError = state.completionError,
-                onComplete = viewModel::complete
+                deletingIds = state.deletingIds,
+                deletionError = state.deletionError,
+                onComplete = viewModel::complete,
+                onDelete = { pendingDeleteId = it }
             )
         }
+    }
+
+    pendingDeleteId?.let { reminderId ->
+        ConfirmationDialog(
+            title = "Delete this reminder?",
+            message = "This reminder and its scheduled alert will be removed.",
+            confirmText = "Delete",
+            onConfirm = {
+                pendingDeleteId = null
+                viewModel.delete(reminderId)
+            },
+            onDismiss = { pendingDeleteId = null }
+        )
     }
 }
 
@@ -53,12 +74,23 @@ private fun RemindersList(
     reminders: List<RemindersUiState.ReminderItem>,
     completingIds: Set<String>,
     completionError: String?,
-    onComplete: (String) -> Unit
+    deletingIds: Set<String>,
+    deletionError: String?,
+    onComplete: (String) -> Unit,
+    onDelete: (String) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         if (completionError != null) {
             Text(
                 text = completionError,
+                style = MaterialTheme.typography.cardBody(),
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = Spacing.MD, vertical = Spacing.SM)
+            )
+        }
+        if (deletionError != null) {
+            Text(
+                text = deletionError,
                 style = MaterialTheme.typography.cardBody(),
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.padding(horizontal = Spacing.MD, vertical = Spacing.SM)
@@ -81,7 +113,9 @@ private fun RemindersList(
                         { onComplete(item.reminderId) }
                     } else {
                         null
-                    }
+                    },
+                    isDeleting = item.reminderId in deletingIds,
+                    onDelete = { onDelete(item.reminderId) }
                 )
             }
         }

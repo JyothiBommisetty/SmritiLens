@@ -34,6 +34,7 @@ import com.smritilens.re_lens.core.ui.theme.cardTitle
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
+    onNavigateToCaregiverSetup: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -61,6 +62,15 @@ fun SettingsScreen(
                     )
                 }
             }
+            SectionHeader(
+                title = "Caregiver",
+                subtitle = "Emergency contact shown on the Emergency screen."
+            )
+            SecondaryButton(
+                text = "Caregiver contact",
+                onClick = onNavigateToCaregiverSetup,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

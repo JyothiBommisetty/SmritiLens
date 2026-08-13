@@ -56,4 +56,7 @@ data object EmergencyRoute
 data object SettingsRoute
 
 @Serializable
+data object CaregiverSetupRoute
+
+@Serializable
 data object UnknownPeopleReviewRoute

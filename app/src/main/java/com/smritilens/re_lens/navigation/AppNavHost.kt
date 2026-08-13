@@ -5,6 +5,7 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import com.smritilens.re_lens.feature.camera.cameraDestination
+import com.smritilens.re_lens.feature.caregiverSetup.caregiverSetupDestination
 import com.smritilens.re_lens.feature.conversation.conversationDestination
 import com.smritilens.re_lens.feature.emergency.emergencyDestination
 import com.smritilens.re_lens.feature.faceRegistration.faceRegistrationDestination
@@ -105,7 +106,12 @@ fun AppNavHost(
             onBack = { navController.popBackStack() }
         )
         settingsDestination(
-            onBack = { navController.popBackStack() }
+            onBack = { navController.popBackStack() },
+            onNavigateToCaregiverSetup = { navController.navigate(CaregiverSetupRoute) }
+        )
+        caregiverSetupDestination(
+            onBack = { navController.popBackStack() },
+            onSaved = { navController.popBackStack() }
         )
         unknownPeopleReviewDestination(
             onBack = { navController.popBackStack() }

@@ -2,10 +2,13 @@ package com.smritilens.re_lens.feature.memory
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.smritilens.re_lens.core.memory.question.QuestionLogOutcome
+import com.smritilens.re_lens.core.memory.question.QuestionLogger
 import com.smritilens.re_lens.core.memory.search.MemorySearchEngine
 import com.smritilens.re_lens.core.memory.search.MemorySearchException
 import com.smritilens.re_lens.core.memory.search.MemorySearchQuery
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.LocalDateTime
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,15 +17,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * Drives the memory search screen. Depends only on the
- * [MemorySearchEngine] interface — never on the repository, the DAO, the
- * Room database, or the engine implementation, and never bypasses the
- * engine. Search runs on an explicit user action (no keystroke-driven or
- * debounced search) with a fixed result cap.
+ * Drives the memory search screen. Depends on the
+ * [MemorySearchEngine] interface (never the repository, the DAO, the Room
+ * database, or the engine implementation, and never bypasses the engine) and
+ * records each successful query best-effort through [QuestionLogger]; a logging
+ * failure never replaces or destroys the search result state. Search runs on an
+ * explicit user action (no keystroke-driven or debounced search) with a fixed
+ * result cap.
  */
 @HiltViewModel
 class MemoryViewModel @Inject constructor(
-    private val searchEngine: MemorySearchEngine
+    private val searchEngine: MemorySearchEngine,
+    private val questionLogger: QuestionLogger
 ) : ViewModel() {
 
     private val _query = MutableStateFlow("")
@@ -57,10 +63,18 @@ class MemoryViewModel @Inject constructor(
                         limit = SEARCH_RESULT_LIMIT
                     )
                 )
+                val isRepeatedQuery = logQueryBestEffort(
+                    query = normalizedQuery,
+                    matchedMemoryId = results.firstOrNull()?.memory?.memoryId
+                )
                 _uiState.value = if (results.isEmpty()) {
                     MemoryUiState.Empty(query = normalizedQuery)
                 } else {
-                    MemoryUiState.Success(results = results, query = normalizedQuery)
+                    MemoryUiState.Success(
+                        results = results,
+                        query = normalizedQuery,
+                        isRepeatedQuery = isRepeatedQuery
+                    )
                 }
             } catch (e: MemorySearchException) {
                 _uiState.value = MemoryUiState.Error(message = messageFor(e))
@@ -71,6 +85,29 @@ class MemoryViewModel @Inject constructor(
             }
         }
     }
+
+    /**
+     * Records the query through [QuestionLogger] best-effort, returning whether
+     * it repeated a recently asked question. Any non-cancellation failure is
+     * swallowed here so a logging problem can never turn a successful search
+     * into an error state.
+     */
+    private suspend fun logQueryBestEffort(
+        query: String,
+        matchedMemoryId: String?
+    ): Boolean =
+        try {
+            when (questionLogger.log(query, LocalDateTime.now(), matchedMemoryId)) {
+                is QuestionLogOutcome.RepeatLogged -> true
+                QuestionLogOutcome.LoggedNew,
+                QuestionLogOutcome.Skipped,
+                QuestionLogOutcome.Failed -> false
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
 
     private fun messageFor(exception: MemorySearchException): String = when (exception) {
         is MemorySearchException.InvalidDateRange -> CHECK_DATES_MESSAGE

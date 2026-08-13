@@ -10,9 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -26,7 +29,10 @@ import com.smritilens.re_lens.core.ui.components.EmptyState
 import com.smritilens.re_lens.core.ui.components.LoadingIndicator
 import com.smritilens.re_lens.core.ui.components.MemoryCard
 import com.smritilens.re_lens.core.ui.components.PrimaryButton
+import com.smritilens.re_lens.core.ui.theme.CornerRadius
+import com.smritilens.re_lens.core.ui.theme.Dimensions
 import com.smritilens.re_lens.core.ui.theme.Spacing
+import com.smritilens.re_lens.core.ui.theme.cardBody
 import java.time.LocalDate
 
 /**
@@ -106,6 +112,9 @@ private fun ColumnScope.CenteredStateContent(content: @Composable BoxScope.() ->
 
 @Composable
 private fun ColumnScope.MemoryResultsList(state: MemoryUiState.Success, today: LocalDate) {
+    if (state.isRepeatedQuery) {
+        RepeatedQuestionBanner(modifier = Modifier.fillMaxWidth())
+    }
     LazyColumn(
         modifier = Modifier
             .weight(1f)
@@ -123,6 +132,30 @@ private fun ColumnScope.MemoryResultsList(state: MemoryUiState.Success, today: L
         }
     }
 }
+
+/**
+ * Gentle informational banner shown above the results when the query repeated
+ * a recently asked question. Deliberately non-alarming: standard theme colors,
+ * no dialog, no notification, no navigation.
+ */
+@Composable
+private fun RepeatedQuestionBanner(modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(CornerRadius.Medium),
+        color = colors.primaryContainer,
+        contentColor = colors.onPrimaryContainer
+    ) {
+        Text(
+            text = REPEATED_QUERY_MESSAGE,
+            style = MaterialTheme.typography.cardBody(),
+            modifier = Modifier.padding(Dimensions.CardContentPadding)
+        )
+    }
+}
+
+private const val REPEATED_QUERY_MESSAGE = "You asked about this recently — here's what you found."
 
 private const val SEARCH_FIELD_LABEL = "Search your memories"
 private const val SEARCH_FIELD_PLACEHOLDER = "Try a person, place, or keyword"

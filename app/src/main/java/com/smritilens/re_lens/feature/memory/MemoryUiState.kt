@@ -9,6 +9,8 @@ import com.smritilens.re_lens.core.memory.search.MemorySearchResult
  * - [Loading]: a search is in flight.
  * - [Success]: ranked [results] for [query], exactly as returned by
  *   `MemorySearchEngine` (ordering preserved; never re-ranked here).
+ *   [Success.isRepeatedQuery] flags a query that repeated a recently asked
+ *   question, driving a gentle informational banner in the UI.
  * - [Empty]: [query] matched no memories.
  * - [Error]: a safe, user-facing [message] (no internal details).
  */
@@ -19,7 +21,8 @@ sealed interface MemoryUiState {
 
     data class Success(
         val results: List<MemorySearchResult>,
-        val query: String
+        val query: String,
+        val isRepeatedQuery: Boolean = false
     ) : MemoryUiState
 
     data class Empty(

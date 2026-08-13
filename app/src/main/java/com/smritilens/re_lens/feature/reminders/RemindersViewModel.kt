@@ -2,6 +2,7 @@ package com.smritilens.re_lens.feature.reminders
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.smritilens.re_lens.data.local.entity.ReminderEntity
 import com.smritilens.re_lens.domain.repository.ReminderRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -9,11 +10,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 @HiltViewModel
 class RemindersViewModel @Inject constructor(
-    private val reminderRepository: ReminderRepository
+    private val reminderRepository: ReminderRepository,
+    private val reminderCompletionManager: ReminderCompletionManager
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<RemindersUiState>(RemindersUiState.Loading)
@@ -23,11 +26,7 @@ class RemindersViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 reminderRepository.observeAll().collect { reminders ->
-                    _uiState.value = if (reminders.isEmpty()) {
-                        RemindersUiState.Empty
-                    } else {
-                        RemindersUiState.Ready(reminders.map(RemindersMapper::toItem))
-                    }
+                    _uiState.update { current -> current.withReminders(reminders) }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -37,7 +36,77 @@ class RemindersViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Marks [reminderId] as completed through [ReminderCompletionManager].
+     *
+     * Repeated taps are ignored while that reminder's completion write is in
+     * flight, so a single reminder cannot be written twice. A failed write
+     * keeps the list intact and surfaces only a fixed safe message.
+     */
+    fun complete(reminderId: String) {
+        val current = _uiState.value
+        if (current !is RemindersUiState.Ready) return
+        if (reminderId in current.completingIds) return
+
+        _uiState.update { state ->
+            if (state is RemindersUiState.Ready) {
+                state.copy(
+                    completingIds = state.completingIds + reminderId,
+                    completionError = null
+                )
+            } else {
+                state
+            }
+        }
+
+        viewModelScope.launch {
+            try {
+                when (reminderCompletionManager.complete(reminderId)) {
+                    ReminderCompletionResult.Completed,
+                    ReminderCompletionResult.NotFound,
+                    ReminderCompletionResult.NotActive -> clearCompleting(reminderId)
+
+                    ReminderCompletionResult.Failed -> _uiState.update { state ->
+                        if (state is RemindersUiState.Ready) {
+                            state.copy(
+                                completingIds = state.completingIds - reminderId,
+                                completionError = UNABLE_TO_COMPLETE_MESSAGE
+                            )
+                        } else {
+                            state
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            }
+        }
+    }
+
+    private fun clearCompleting(reminderId: String) {
+        _uiState.update { state ->
+            if (state is RemindersUiState.Ready) {
+                state.copy(completingIds = state.completingIds - reminderId)
+            } else {
+                state
+            }
+        }
+    }
+
+    private fun RemindersUiState.withReminders(reminders: List<ReminderEntity>): RemindersUiState =
+        if (reminders.isEmpty()) {
+            RemindersUiState.Empty
+        } else {
+            val current = this as? RemindersUiState.Ready
+            RemindersUiState.Ready(
+                reminders = reminders.map(RemindersMapper::toItem),
+                completingIds = current?.completingIds.orEmpty(),
+                completionError = current?.completionError
+            )
+        }
+
     private companion object {
         const val UNABLE_TO_LOAD_MESSAGE = "Unable to load reminders."
+        const val UNABLE_TO_COMPLETE_MESSAGE = "Unable to mark reminder as completed."
     }
 }

@@ -1,5 +1,6 @@
 package com.smritilens.re_lens.core.ui.components
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,7 +31,9 @@ fun ReminderCard(
     title: String,
     timeText: String,
     status: ReminderStatus,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onComplete: (() -> Unit)? = null,
+    isCompleting: Boolean = false
 ) {
     val colors = MaterialTheme.colorScheme
     Card(
@@ -42,24 +45,44 @@ fun ReminderCard(
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = Elevations.Card)
     ) {
-        Row(
-            modifier = Modifier.padding(Dimensions.CardContentPadding),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.cardTitle(),
-                    color = colors.onSurface
-                )
-                Spacer(modifier = Modifier.height(Spacing.XS))
-                Text(
-                    text = timeText,
-                    style = MaterialTheme.typography.cardBody(),
-                    color = colors.onSurfaceVariant
-                )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.padding(Dimensions.CardContentPadding),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.cardTitle(),
+                        color = colors.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(Spacing.XS))
+                    Text(
+                        text = timeText,
+                        style = MaterialTheme.typography.cardBody(),
+                        color = colors.onSurfaceVariant
+                    )
+                }
+                StatusBadge(status = status)
             }
-            StatusBadge(status = status)
+            if (onComplete != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = Dimensions.CardContentPadding,
+                            end = Dimensions.CardContentPadding,
+                            bottom = Dimensions.CardContentPadding
+                        ),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    SecondaryButton(
+                        text = if (isCompleting) "Marking done…" else "Mark done",
+                        onClick = onComplete,
+                        enabled = !isCompleting
+                    )
+                }
+            }
         }
     }
 }

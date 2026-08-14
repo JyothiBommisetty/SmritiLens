@@ -69,6 +69,11 @@ fun AppNavHost(
                         personName = personName
                     )
                 )
+            },
+            onStartConversation = { personId ->
+                navController.navigate(
+                    ConversationRoute(personId = personId)
+                )
             }
         )
         faceRegistrationDestination(

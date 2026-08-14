@@ -47,7 +47,8 @@ fun PersonDetailScreen(
     onBack: () -> Unit,
     onEdit: (String) -> Unit,
     onDelete: () -> Unit,
-    onCaptureFaces: (String, String) -> Unit
+    onCaptureFaces: (String, String) -> Unit,
+    onStartConversation: (String) -> Unit
 ) {
     val viewModel: PersonDetailViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsState()
@@ -76,6 +77,11 @@ fun PersonDetailScreen(
                 DetailCard(person = person)
 
                 SectionHeader(title = "Actions")
+                PrimaryButton(
+                    text = "Start Conversation",
+                    onClick = { onStartConversation(person.id) },
+                    modifier = Modifier.fillMaxWidth()
+                )
                 PrimaryButton(
                     text = "Edit",
                     onClick = { onEdit(person.id) },

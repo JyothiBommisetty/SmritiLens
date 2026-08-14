@@ -37,6 +37,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".feature.reminderScheduling.ReminderResponseReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".feature.reminderScheduling.ReminderBootReceiver"
             android:exported="true">
             <intent-filter>

@@ -13,6 +13,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.smritilens.re_lens.MainActivity
 import com.smritilens.re_lens.R
+import com.smritilens.re_lens.core.model.PatientResponse
 import com.smritilens.re_lens.core.model.ReminderStatus
 import com.smritilens.re_lens.core.reminder.ReminderNotificationContent
 import com.smritilens.re_lens.core.reminder.ReminderScheduler
@@ -93,6 +94,8 @@ class ReminderNotificationReceiver : BroadcastReceiver() {
             .setContentText(content.body.ifBlank { content.title })
             .setStyle(NotificationCompat.BigTextStyle().bigText(content.body.ifBlank { content.title }))
             .setContentIntent(contentIntent(context))
+            .addAction(doneAction(context, reminder))
+            .addAction(notNowAction(context, reminder))
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .build()
@@ -125,8 +128,47 @@ class ReminderNotificationReceiver : BroadcastReceiver() {
         )
     }
 
+    private fun doneAction(context: Context, reminder: ReminderEntity) =
+        responseAction(context, reminder, PatientResponse.TAKEN, DONE_ACTION_LABEL)
+
+    private fun notNowAction(context: Context, reminder: ReminderEntity) =
+        responseAction(context, reminder, PatientResponse.NO_RESPONSE, NOT_NOW_ACTION_LABEL)
+
+    private fun responseAction(
+        context: Context,
+        reminder: ReminderEntity,
+        response: PatientResponse,
+        label: String
+    ): NotificationCompat.Action {
+        val intent = Intent(context, ReminderResponseReceiver::class.java).apply {
+            action = ReminderResponseReceiver.ACTION_RESPONSE
+            putExtra(ReminderAlarmScheduler.EXTRA_REMINDER_ID, reminder.reminderId)
+            putExtra(ReminderResponseReceiver.EXTRA_PATIENT_RESPONSE, response.name)
+        }
+        return NotificationCompat.Action.Builder(
+            R.drawable.ic_launcher_foreground,
+            label,
+            PendingIntent.getBroadcast(
+                context,
+                responseRequestCode(reminder.reminderId, response),
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        ).build()
+    }
+
+    private fun responseRequestCode(reminderId: String, response: PatientResponse): Int =
+        (reminderId.hashCode() and 0x3fffffff) + when (response) {
+            PatientResponse.TAKEN -> 0
+            PatientResponse.NO_RESPONSE -> 1_000_000
+            PatientResponse.REFUSED -> 2_000_000
+            PatientResponse.NOT_ASKED -> 3_000_000
+        }
+
     private companion object {
         private const val NOTIFICATION_REQUEST_CODE = 0x5245
+        private const val DONE_ACTION_LABEL = "Done"
+        private const val NOT_NOW_ACTION_LABEL = "Not now"
 
         private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }

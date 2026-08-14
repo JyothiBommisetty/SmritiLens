@@ -112,8 +112,12 @@ private fun ColumnScope.CenteredStateContent(content: @Composable BoxScope.() ->
 
 @Composable
 private fun ColumnScope.MemoryResultsList(state: MemoryUiState.Success, today: LocalDate) {
-    if (state.isRepeatedQuery) {
-        RepeatedQuestionBanner(modifier = Modifier.fillMaxWidth())
+    if (state.repeatCount != null) {
+        RepeatedQuestionBanner(
+            repeatCount = state.repeatCount,
+            matchedQuery = state.matchedQuery,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
     LazyColumn(
         modifier = Modifier
@@ -136,10 +140,16 @@ private fun ColumnScope.MemoryResultsList(state: MemoryUiState.Success, today: L
 /**
  * Gentle informational banner shown above the results when the query repeated
  * a recently asked question. Deliberately non-alarming: standard theme colors,
- * no dialog, no notification, no navigation.
+ * no dialog, no notification, no navigation. When the matched row's stored
+ * query text is available it is included as prior wording; otherwise a generic
+ * "about this" phrasing is used.
  */
 @Composable
-private fun RepeatedQuestionBanner(modifier: Modifier = Modifier) {
+private fun RepeatedQuestionBanner(
+    repeatCount: Int,
+    matchedQuery: String?,
+    modifier: Modifier = Modifier
+) {
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = modifier,
@@ -148,14 +158,22 @@ private fun RepeatedQuestionBanner(modifier: Modifier = Modifier) {
         contentColor = colors.onPrimaryContainer
     ) {
         Text(
-            text = REPEATED_QUERY_MESSAGE,
+            text = repeatedQueryMessage(repeatCount, matchedQuery),
             style = MaterialTheme.typography.cardBody(),
             modifier = Modifier.padding(Dimensions.CardContentPadding)
         )
     }
 }
 
-private const val REPEATED_QUERY_MESSAGE = "You asked about this recently — here's what you found."
+private fun repeatedQueryMessage(repeatCount: Int, matchedQuery: String?): String {
+    val times = if (repeatCount == 1) "time" else "times"
+    val prior = matchedQuery?.takeIf { it.isNotBlank() }
+    return if (prior != null) {
+        "You asked \"$prior\" recently ($repeatCount $times) — here's what you found."
+    } else {
+        "You asked about this recently ($repeatCount $times) — here's what you found."
+    }
+}
 
 private const val SEARCH_FIELD_LABEL = "Search your memories"
 private const val SEARCH_FIELD_PLACEHOLDER = "Try a person, place, or keyword"

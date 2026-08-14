@@ -63,7 +63,7 @@ class MemoryViewModel @Inject constructor(
                         limit = SEARCH_RESULT_LIMIT
                     )
                 )
-                val isRepeatedQuery = logQueryBestEffort(
+                val repeatContext = logQueryBestEffort(
                     query = normalizedQuery,
                     matchedMemoryId = results.firstOrNull()?.memory?.memoryId
                 )
@@ -73,7 +73,8 @@ class MemoryViewModel @Inject constructor(
                     MemoryUiState.Success(
                         results = results,
                         query = normalizedQuery,
-                        isRepeatedQuery = isRepeatedQuery
+                        repeatCount = repeatContext?.repeatCount,
+                        matchedQuery = repeatContext?.matchedQuery
                     )
                 }
             } catch (e: MemorySearchException) {
@@ -87,27 +88,35 @@ class MemoryViewModel @Inject constructor(
     }
 
     /**
-     * Records the query through [QuestionLogger] best-effort, returning whether
-     * it repeated a recently asked question. Any non-cancellation failure is
-     * swallowed here so a logging problem can never turn a successful search
-     * into an error state.
+     * Records the query through [QuestionLogger] best-effort, returning the
+     * repeat context ([RepeatContext]) when it repeated a recently asked
+     * question and `null` otherwise. Any non-cancellation failure is swallowed
+     * here so a logging problem can never turn a successful search into an
+     * error state.
      */
     private suspend fun logQueryBestEffort(
         query: String,
         matchedMemoryId: String?
-    ): Boolean =
+    ): RepeatContext? =
         try {
-            when (questionLogger.log(query, LocalDateTime.now(), matchedMemoryId)) {
-                is QuestionLogOutcome.RepeatLogged -> true
+            when (val outcome = questionLogger.log(query, LocalDateTime.now(), matchedMemoryId)) {
+                is QuestionLogOutcome.RepeatLogged ->
+                    RepeatContext(repeatCount = outcome.repeatCount, matchedQuery = outcome.matchedQuery)
                 QuestionLogOutcome.LoggedNew,
                 QuestionLogOutcome.Skipped,
-                QuestionLogOutcome.Failed -> false
+                QuestionLogOutcome.Failed -> null
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            false
+            null
         }
+
+    /** Repeat context for a successfully matched repeated query. */
+    private data class RepeatContext(
+        val repeatCount: Int,
+        val matchedQuery: String?
+    )
 
     private fun messageFor(exception: MemorySearchException): String = when (exception) {
         is MemorySearchException.InvalidDateRange -> CHECK_DATES_MESSAGE

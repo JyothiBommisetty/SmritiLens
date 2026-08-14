@@ -27,7 +27,8 @@ class QuestionLoggerTest {
         queryText: String = "keys",
         timestamp: LocalDateTime = now,
         matchedMemoryId: String? = null,
-        repeatCount: Int = 0
+        repeatCount: Int = 0,
+        lastAskedAt: LocalDateTime? = null
     ): QuestionLogEntity = QuestionLogEntity(
         questionId = questionId,
         queryText = queryText,
@@ -35,7 +36,7 @@ class QuestionLoggerTest {
         timestamp = timestamp,
         matchedMemoryId = matchedMemoryId,
         repeatCount = repeatCount,
-        lastAskedAt = timestamp
+        lastAskedAt = lastAskedAt ?: timestamp
     )
 
     private fun logger(
@@ -109,9 +110,21 @@ class QuestionLoggerTest {
 
         val result = logger(repo).log("where are my keys", now.plusMinutes(1), matchedMemoryId = "mem-2")
 
-        assertEquals(QuestionLogOutcome.RepeatLogged(1), result)
+        assertEquals(QuestionLogOutcome.RepeatLogged(1, "keys"), result)
         assertTrue(repo.inserted.isEmpty())
         assertEquals("log-1", repo.updated.single().questionId)
+    }
+
+    @Test
+    fun repeatedQuestion_carriesMatchedQuery() = runBlocking {
+        val repo = FakeQuestionLogRepository(
+            listOf(existingLog(questionId = "log-1", queryText = "where are the keys"))
+        )
+
+        val result = logger(repo).log("where are my keys", now.plusMinutes(1), matchedMemoryId = null)
+
+        assertTrue(result is QuestionLogOutcome.RepeatLogged)
+        assertEquals("where are the keys", (result as QuestionLogOutcome.RepeatLogged).matchedQuery)
     }
 
     @Test
@@ -122,7 +135,7 @@ class QuestionLoggerTest {
 
         val result = logger(repo).log("where are my keys", now.plusMinutes(1), matchedMemoryId = null)
 
-        assertEquals(QuestionLogOutcome.RepeatLogged(3), result)
+        assertEquals(QuestionLogOutcome.RepeatLogged(3, "keys"), result)
         assertEquals(3, repo.updated.single().repeatCount)
     }
 
@@ -163,6 +176,47 @@ class QuestionLoggerTest {
     fun questionOutsideRepeatWindow_isLoggedAsNew() = runBlocking {
         val repo = FakeQuestionLogRepository(
             listOf(existingLog(queryText = "where are my keys", timestamp = now.minusMinutes(11)))
+        )
+
+        val result = logger(repo).log("where are my keys", now, matchedMemoryId = null)
+
+        assertEquals(QuestionLogOutcome.LoggedNew, result)
+        assertEquals(1, repo.inserted.size)
+        assertTrue(repo.updated.isEmpty())
+    }
+
+    @Test
+    fun slidingWindow_timestampOutsideButLastAskInside_isLoggedAsRepeat() = runBlocking {
+        val repo = FakeQuestionLogRepository(
+            listOf(
+                existingLog(
+                    questionId = "log-1",
+                    queryText = "where are my keys",
+                    timestamp = now.minusMinutes(11),
+                    lastAskedAt = now.minusMinutes(2),
+                )
+            )
+        )
+
+        val result = logger(repo).log("where are my keys", now, matchedMemoryId = null)
+
+        assertEquals(QuestionLogOutcome.RepeatLogged(1, "where are my keys"), result)
+        assertTrue(repo.inserted.isEmpty())
+        assertEquals(1, repo.updated.size)
+        assertEquals(now, repo.updated.single().lastAskedAt)
+    }
+
+    @Test
+    fun staleLastAskedAt_outsideWindow_isLoggedAsNew() = runBlocking {
+        val repo = FakeQuestionLogRepository(
+            listOf(
+                existingLog(
+                    questionId = "log-1",
+                    queryText = "where are my keys",
+                    timestamp = now.minusMinutes(1),
+                    lastAskedAt = now.minusMinutes(11),
+                )
+            )
         )
 
         val result = logger(repo).log("where are my keys", now, matchedMemoryId = null)

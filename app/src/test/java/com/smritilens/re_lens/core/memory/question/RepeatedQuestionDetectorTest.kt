@@ -26,7 +26,8 @@ class RepeatedQuestionDetectorTest {
         questionId: String,
         queryText: String,
         timestamp: LocalDateTime = now,
-        repeatCount: Int = 0
+        repeatCount: Int = 0,
+        lastAskedAt: LocalDateTime? = null
     ): QuestionLogEntity = QuestionLogEntity(
         questionId = questionId,
         queryText = queryText,
@@ -34,7 +35,7 @@ class RepeatedQuestionDetectorTest {
         timestamp = timestamp,
         matchedMemoryId = null,
         repeatCount = repeatCount,
-        lastAskedAt = timestamp
+        lastAskedAt = lastAskedAt ?: timestamp
     )
 
     private fun detector(vararg logs: QuestionLogEntity): RepeatedQuestionDetector =
@@ -269,6 +270,119 @@ class RepeatedQuestionDetectorTest {
 
         assertTrue(result.isRepeated)
         assertEquals("future", result.matchedQuestionId)
+    }
+
+    @Test
+    fun oldTimestamp_butRecentLastAskedAt_isEligible() = runBlocking {
+        // Original ask fell out of the window, but a repeat refreshed lastAskedAt.
+        val engine = detector(
+            log(
+                "q1",
+                "where are my keys",
+                timestamp = now.minusMinutes(11),
+                lastAskedAt = now.minusMinutes(1),
+            ),
+        )
+
+        val result = engine.detect("where are my keys", now)
+
+        assertTrue(result.isRepeated)
+        assertEquals("q1", result.matchedQuestionId)
+    }
+
+    @Test
+    fun slidingWindow_chainAskInsideWindow_isDetected() = runBlocking {
+        // t=0 original ask, t=9 repeat (lastAskedAt=9), ask again at t=11: the
+        // t=9 ask is still inside the 10-minute window even though the original
+        // timestamp at t=0 is outside it.
+        val engine = detector(
+            log(
+                "q1",
+                "where are my keys",
+                timestamp = now.minusMinutes(11),
+                lastAskedAt = now.minusMinutes(2),
+            ),
+        )
+
+        val result = engine.detect("where are my keys", now)
+
+        assertTrue(result.isRepeated)
+        assertEquals("q1", result.matchedQuestionId)
+    }
+
+    @Test
+    fun lastAskedAtExactlyAtCutoff_isInclusive() = runBlocking {
+        val engine = detector(
+            log(
+                "q1",
+                "where are my keys",
+                timestamp = now.minusHours(1),
+                lastAskedAt = now.minusNanos(
+                    RepeatedQuestionDetector.DEFAULT_REPEAT_WINDOW_MILLIS * 1_000_000L
+                ),
+            ),
+        )
+
+        val result = engine.detect("where are my keys", now)
+
+        assertTrue(result.isRepeated)
+        assertEquals("q1", result.matchedQuestionId)
+    }
+
+    @Test
+    fun lastAskedAtOutsideWindow_isNotRepeated() = runBlocking {
+        val engine = detector(
+            log(
+                "q1",
+                "where are my keys",
+                timestamp = now.minusMinutes(1),
+                lastAskedAt = now.minusMinutes(11),
+            ),
+        )
+
+        val result = engine.detect("where are my keys", now)
+
+        assertFalse(result.isRepeated)
+        assertNull(result.matchedQuestionId)
+    }
+
+    @Test
+    fun futureLastAskedAt_isNotOlderThanWindow() = runBlocking {
+        val engine = detector(
+            log(
+                "q1",
+                "where are my keys",
+                timestamp = now.minusMinutes(30),
+                lastAskedAt = atOffsetMinutes(5),
+            ),
+        )
+
+        val result = engine.detect("where are my keys", now)
+
+        assertTrue(result.isRepeated)
+        assertEquals("q1", result.matchedQuestionId)
+    }
+
+    @Test
+    fun tieBreak_mostRecentlyAskedWins() = runBlocking {
+        val engine = detector(
+            log(
+                "older-ask",
+                "where are my keys",
+                timestamp = now.minusMinutes(2),
+                lastAskedAt = now.minusMinutes(9),
+            ),
+            log(
+                "recent-ask",
+                "where are my keys",
+                timestamp = now.minusMinutes(1),
+                lastAskedAt = now.minusMinutes(1),
+            ),
+        )
+
+        val result = engine.detect("where are my keys", now)
+
+        assertEquals("recent-ask", result.matchedQuestionId)
     }
 
     @Test

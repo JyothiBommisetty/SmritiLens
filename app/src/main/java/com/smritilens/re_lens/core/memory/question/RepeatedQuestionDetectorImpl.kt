@@ -15,6 +15,12 @@ import kotlinx.coroutines.withContext
  * The engine is read-only with respect to storage: it reads recent question
  * logs through [QuestionLogRepository.observeAll] and never writes. It always
  * queries the repository, never the DAO.
+ *
+ * Eligibility uses a sliding window anchored on [QuestionLogEntity.lastAskedAt]
+ * (not `timestamp`): a row whose most recent ask is inside the window is a
+ * candidate even when its original `timestamp` has fallen out of it, so a chain
+ * of repeated asks stays detectable as long as each next ask follows the
+ * previous one within the window.
  */
 class RepeatedQuestionDetectorImpl @Inject constructor(
     private val questionLogRepository: QuestionLogRepository
@@ -42,13 +48,13 @@ class RepeatedQuestionDetectorImpl @Inject constructor(
         val cutoff = currentTime.minus(repeatWindowMillis, ChronoUnit.MILLIS)
         val eligible = questionLogRepository.observeAll()
             .first()
-            .filter { !it.timestamp.isBefore(cutoff) }
+            .filter { !it.lastAskedAt.isBefore(cutoff) }
 
         val best = eligible
             .map { log -> log to jaccard(incomingTokens, tokensOf(log)) }
             .sortedWith(
                 compareByDescending<Pair<QuestionLogEntity, Double>> { it.second }
-                    .thenByDescending { it.first.timestamp }
+                    .thenByDescending { it.first.lastAskedAt }
                     .thenBy { it.first.questionId }
             )
             .firstOrNull()

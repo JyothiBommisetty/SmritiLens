@@ -13,7 +13,8 @@ import kotlinx.coroutines.CancellationException
  * @property LoggedNew the query did not repeat a recent question; a new
  *   `question_logs` row was inserted.
  * @property RepeatLogged the query repeated a recent question; the matched row
- *   was updated in place and [repeatCount] is its new count.
+ *   was updated in place, [repeatCount] is its new count, and [matchedQuery] is
+ *   the stored query text of the matched row (available for gentle UI context).
  * @property Skipped the query normalized to no meaningful content (blank or
  *   stop-words-only); nothing was persisted.
  * @property Failed a repository/detector failure; nothing was persisted. The
@@ -21,7 +22,10 @@ import kotlinx.coroutines.CancellationException
  */
 sealed interface QuestionLogOutcome {
     data object LoggedNew : QuestionLogOutcome
-    data class RepeatLogged(val repeatCount: Int) : QuestionLogOutcome
+    data class RepeatLogged(
+        val repeatCount: Int,
+        val matchedQuery: String? = null
+    ) : QuestionLogOutcome
     data object Skipped : QuestionLogOutcome
     data object Failed : QuestionLogOutcome
 }
@@ -84,7 +88,7 @@ class QuestionLogger @Inject constructor(
             val detection = repeatedQuestionDetector.detect(queryText, currentTime)
             val matchedId = detection.matchedQuestionId
             if (detection.isRepeated && matchedId != null) {
-                recordRepeat(matchedId, currentTime, matchedMemoryId)
+                recordRepeat(detection, currentTime, matchedMemoryId)
             } else {
                 recordNew(detection, queryText, currentTime, matchedMemoryId)
             }
@@ -98,10 +102,12 @@ class QuestionLogger @Inject constructor(
     }
 
     private suspend fun recordRepeat(
-        matchedQuestionId: String,
+        detection: RepeatedQuestionResult,
         currentTime: LocalDateTime,
         matchedMemoryId: String?
     ): QuestionLogOutcome {
+        val matchedQuestionId = detection.matchedQuestionId
+            ?: return QuestionLogOutcome.Failed
         val existing = questionLogRepository.getById(matchedQuestionId)
             ?: return QuestionLogOutcome.Failed
         val updated = existing.copy(
@@ -110,7 +116,7 @@ class QuestionLogger @Inject constructor(
             matchedMemoryId = matchedMemoryId ?: existing.matchedMemoryId
         )
         questionLogRepository.update(updated)
-        return QuestionLogOutcome.RepeatLogged(updated.repeatCount)
+        return QuestionLogOutcome.RepeatLogged(updated.repeatCount, detection.matchedQuery)
     }
 
     private suspend fun recordNew(

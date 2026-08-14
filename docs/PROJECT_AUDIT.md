@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `f1823f8` (Task 5.20 — Start Conversation from Person Detail). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `e887505` (Task 5.21 — Repeated-Question Context). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` (313 tests, 0 failures, 0 errors), `compileDebugAndroidTestKotlin` and `lintDebug` (0 errors, 25 version-update notices only) all pass.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -798,6 +798,7 @@ debt.
 ## Appendix: git history (evidence of progress)
 
 ```
+e887505 Task 5.21: Repeated-Question Context
 f1823f8 Task 5.20: Start Conversation from Person Detail
 54b675b Task 5.19: Emergency Caregiver Contact Actions
 a2bc16d Task 5.18: Reminder Patient Response

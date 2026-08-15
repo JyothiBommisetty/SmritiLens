@@ -38,6 +38,7 @@ internal object HomeMemoryMapper {
 
     fun toMemoryItem(entity: MemoryEntity, today: LocalDate): HomeUiState.MemoryItem =
         HomeUiState.MemoryItem(
+            memoryId = entity.memoryId,
             title = entity.summary,
             summary = entity.summary,
             dateText = dateTextFor(entity.dateTime, today),
@@ -64,11 +65,19 @@ internal object HomeMemoryMapper {
             .toList()
 
     fun positiveMemory(entities: List<MemoryEntity>, fallback: String): String =
+        newestPositive(entities)?.summary ?: fallback
+
+    /**
+     * The id of the newest memory with `isPositiveMemory == true`, or `null`
+     * when none exists — used to make the positive-memory card open its detail.
+     */
+    fun positiveMemoryId(entities: List<MemoryEntity>): String? =
+        newestPositive(entities)?.memoryId
+
+    private fun newestPositive(entities: List<MemoryEntity>): MemoryEntity? =
         entities.asSequence()
             .filter { it.isPositiveMemory == true }
             .maxWithOrNull(compareBy<MemoryEntity> { it.dateTime }.thenBy { it.memoryId })
-            ?.summary
-            ?: fallback
 
     private const val DATE_PATTERN = "MMMM d"
     private const val TEXT_TODAY = "Today"

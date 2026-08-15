@@ -39,10 +39,14 @@ import java.time.LocalDate
  * Patient-facing memory search screen. The query is entered in a single-line
  * field and submitted through an explicit "Search" action (button or IME
  * search key); each result is mapped with [MemoryResultMapper] and rendered
- * as a [MemoryCard], preserving the engine's ranked order.
+ * as a [MemoryCard], preserving the engine's ranked order. Tapping a result
+ * opens the memory detail screen via [onOpenMemory].
  */
 @Composable
-fun MemoryScreen(onBack: () -> Unit) {
+fun MemoryScreen(
+    onBack: () -> Unit,
+    onOpenMemory: (String) -> Unit
+) {
     val viewModel: MemoryViewModel = hiltViewModel()
     val query by viewModel.query.collectAsState()
     val uiState by viewModel.uiState.collectAsState()
@@ -82,7 +86,11 @@ fun MemoryScreen(onBack: () -> Unit) {
                     LoadingIndicator(label = "Searching…")
                 }
 
-                is MemoryUiState.Success -> MemoryResultsList(state, today = LocalDate.now())
+                is MemoryUiState.Success -> MemoryResultsList(
+                    state = state,
+                    today = LocalDate.now(),
+                    onOpenMemory = onOpenMemory
+                )
 
                 is MemoryUiState.Empty -> CenteredStateContent {
                     EmptyState(
@@ -111,7 +119,11 @@ private fun ColumnScope.CenteredStateContent(content: @Composable BoxScope.() ->
 }
 
 @Composable
-private fun ColumnScope.MemoryResultsList(state: MemoryUiState.Success, today: LocalDate) {
+private fun ColumnScope.MemoryResultsList(
+    state: MemoryUiState.Success,
+    today: LocalDate,
+    onOpenMemory: (String) -> Unit
+) {
     if (state.repeatCount != null) {
         RepeatedQuestionBanner(
             repeatCount = state.repeatCount,
@@ -131,7 +143,8 @@ private fun ColumnScope.MemoryResultsList(state: MemoryUiState.Success, today: L
                 title = item.title,
                 summary = item.summary,
                 dateText = item.dateText,
-                keywords = item.keywords
+                keywords = item.keywords,
+                onClick = { onOpenMemory(item.memoryId) }
             )
         }
     }

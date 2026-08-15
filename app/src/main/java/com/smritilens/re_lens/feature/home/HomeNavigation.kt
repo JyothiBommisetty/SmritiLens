@@ -13,7 +13,8 @@ fun NavGraphBuilder.homeDestination(
     onNavigateToReminders: () -> Unit,
     onNavigateToEmergency: () -> Unit,
     onNavigateToSettings: () -> Unit,
-    onNavigateToUnknownPeopleReview: () -> Unit
+    onNavigateToUnknownPeopleReview: () -> Unit,
+    onOpenMemory: (String) -> Unit
 ) {
     composable<HomeRoute> {
         HomeScreen(
@@ -25,7 +26,8 @@ fun NavGraphBuilder.homeDestination(
             onNavigateToReminders = onNavigateToReminders,
             onNavigateToEmergency = onNavigateToEmergency,
             onNavigateToSettings = onNavigateToSettings,
-            onNavigateToUnknownPeopleReview = onNavigateToUnknownPeopleReview
+            onNavigateToUnknownPeopleReview = onNavigateToUnknownPeopleReview,
+            onOpenMemory = onOpenMemory
         )
     }
 }

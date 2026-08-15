@@ -2,6 +2,7 @@ package com.smritilens.re_lens.core.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -31,18 +32,17 @@ fun MemoryCard(
     summary: String,
     dateText: String,
     keywords: List<String>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(CornerRadius.Large),
-        colors = CardDefaults.cardColors(
-            containerColor = colors.surfaceContainerLow,
-            contentColor = colors.onSurface
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = Elevations.Card)
-    ) {
+    val shape = RoundedCornerShape(CornerRadius.Large)
+    val cardColors = CardDefaults.cardColors(
+        containerColor = colors.surfaceContainerLow,
+        contentColor = colors.onSurface
+    )
+    val elevation = CardDefaults.cardElevation(defaultElevation = Elevations.Card)
+    val content: @Composable ColumnScope.() -> Unit = {
         Column(modifier = Modifier.padding(Dimensions.CardContentPadding)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -68,6 +68,24 @@ fun MemoryCard(
                 KeywordTags(keywords = keywords)
             }
         }
+    }
+    if (onClick != null) {
+        Card(
+            onClick = onClick,
+            modifier = modifier.fillMaxWidth(),
+            shape = shape,
+            colors = cardColors,
+            elevation = elevation,
+            content = content
+        )
+    } else {
+        Card(
+            modifier = modifier.fillMaxWidth(),
+            shape = shape,
+            colors = cardColors,
+            elevation = elevation,
+            content = content
+        )
     }
 }
 

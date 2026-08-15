@@ -11,6 +11,7 @@ sealed interface HomeUiState {
         val currentDate: String,
         val currentTime: String,
         val positiveMemory: String,
+        val positiveMemoryId: String?,
         val nextReminder: ReminderItem?,
         val todaysMemories: List<MemoryItem>
     ) : HomeUiState
@@ -22,6 +23,7 @@ sealed interface HomeUiState {
     )
 
     data class MemoryItem(
+        val memoryId: String,
         val title: String,
         val summary: String,
         val dateText: String,

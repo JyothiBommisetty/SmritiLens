@@ -11,6 +11,7 @@ import com.smritilens.re_lens.feature.emergency.emergencyDestination
 import com.smritilens.re_lens.feature.faceRegistration.faceRegistrationDestination
 import com.smritilens.re_lens.feature.home.homeDestination
 import com.smritilens.re_lens.feature.memory.memoryDestination
+import com.smritilens.re_lens.feature.memory.memoryDetailDestination
 import com.smritilens.re_lens.feature.onboarding.onboardingDestination
 import com.smritilens.re_lens.feature.people.peopleDestination
 import com.smritilens.re_lens.feature.recognition.recognitionDestination
@@ -49,7 +50,10 @@ fun AppNavHost(
             onNavigateToReminders = { navController.navigate(RemindersRoute) },
             onNavigateToEmergency = { navController.navigate(EmergencyRoute) },
             onNavigateToSettings = { navController.navigate(SettingsRoute) },
-            onNavigateToUnknownPeopleReview = { navController.navigate(UnknownPeopleReviewRoute) }
+            onNavigateToUnknownPeopleReview = { navController.navigate(UnknownPeopleReviewRoute) },
+            onOpenMemory = { memoryId ->
+                navController.navigate(MemoryDetailRoute(memoryId = memoryId))
+            }
         )
         peopleDestination(
             onBack = { navController.popBackStack() },
@@ -74,6 +78,9 @@ fun AppNavHost(
                 navController.navigate(
                     ConversationRoute(personId = personId)
                 )
+            },
+            onOpenMemory = { memoryId ->
+                navController.navigate(MemoryDetailRoute(memoryId = memoryId))
             }
         )
         faceRegistrationDestination(
@@ -102,6 +109,12 @@ fun AppNavHost(
             onBack = { navController.popBackStack() }
         )
         memoryDestination(
+            onBack = { navController.popBackStack() },
+            onOpenMemory = { memoryId ->
+                navController.navigate(MemoryDetailRoute(memoryId = memoryId))
+            }
+        )
+        memoryDetailDestination(
             onBack = { navController.popBackStack() }
         )
         remindersDestination(

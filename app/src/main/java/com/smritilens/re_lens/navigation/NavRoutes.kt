@@ -47,6 +47,9 @@ data class ConversationRoute(
 data object MemoryRoute
 
 @Serializable
+data class MemoryDetailRoute(val memoryId: String)
+
+@Serializable
 data object RemindersRoute
 
 @Serializable

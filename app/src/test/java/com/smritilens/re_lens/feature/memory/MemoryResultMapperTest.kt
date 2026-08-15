@@ -34,6 +34,16 @@ class MemoryResultMapperTest {
     }
 
     @Test
+    fun memoryIdIsPreserved() {
+        val item = MemoryResultMapper.toMemoryItem(
+            result(memory("mem-42", summary = "Morning coffee")),
+            today
+        )
+
+        assertEquals("mem-42", item.memoryId)
+    }
+
+    @Test
     fun summaryRemainsSummary() {
         val item = MemoryResultMapper.toMemoryItem(
             result(memory("mem-1", summary = "A walk in the garden")),

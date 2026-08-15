@@ -4,11 +4,11 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.smritilens.re_lens.domain.repository.FaceCaptureRepository
+import com.smritilens.re_lens.domain.repository.MemoryRepository
 import com.smritilens.re_lens.domain.repository.PersonRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -19,7 +19,8 @@ import kotlinx.coroutines.launch
 class PersonDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val personRepository: PersonRepository,
-    private val faceCaptureRepository: FaceCaptureRepository
+    private val faceCaptureRepository: FaceCaptureRepository,
+    private val memoryRepository: MemoryRepository
 ) : ViewModel() {
 
     private val personId: String = savedStateHandle[KEY_PERSON_ID] ?: ""
@@ -29,10 +30,12 @@ class PersonDetailViewModel @Inject constructor(
 
     val uiState: StateFlow<PersonDetailUiState> = combine(
         personRepository.observePerson(personId),
-        faceCaptureRepository.observeByPersonId(personId)
-    ) { person, captures ->
+        faceCaptureRepository.observeByPersonId(personId),
+        memoryRepository.observeByPersonId(personId)
+    ) { person, captures, memories ->
         PersonDetailUiState(
-            person = person?.toPerson(captures.size)
+            person = person?.toPerson(captures.size),
+            memories = memories
         )
     }.stateIn(
         scope = viewModelScope,

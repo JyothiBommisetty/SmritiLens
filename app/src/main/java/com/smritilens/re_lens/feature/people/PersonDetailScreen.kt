@@ -32,7 +32,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.smritilens.re_lens.core.ui.components.AppScaffold
 import com.smritilens.re_lens.core.ui.components.ConfirmationDialog
 import com.smritilens.re_lens.core.ui.components.DangerButton
+import com.smritilens.re_lens.core.ui.components.EmptyState
 import com.smritilens.re_lens.core.ui.components.LoadingIndicator
+import com.smritilens.re_lens.core.ui.components.MemoryCard
 import com.smritilens.re_lens.core.ui.components.PrimaryButton
 import com.smritilens.re_lens.core.ui.components.SecondaryButton
 import com.smritilens.re_lens.core.ui.components.SectionHeader
@@ -41,6 +43,8 @@ import com.smritilens.re_lens.core.ui.theme.Dimensions
 import com.smritilens.re_lens.core.ui.theme.Elevations
 import com.smritilens.re_lens.core.ui.theme.Spacing
 import com.smritilens.re_lens.core.ui.theme.cardBody
+import com.smritilens.re_lens.feature.home.HomeMemoryMapper
+import java.time.LocalDate
 
 @Composable
 fun PersonDetailScreen(
@@ -48,7 +52,8 @@ fun PersonDetailScreen(
     onEdit: (String) -> Unit,
     onDelete: () -> Unit,
     onCaptureFaces: (String, String) -> Unit,
-    onStartConversation: (String) -> Unit
+    onStartConversation: (String) -> Unit,
+    onOpenMemory: (String) -> Unit
 ) {
     val viewModel: PersonDetailViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsState()
@@ -97,6 +102,25 @@ fun PersonDetailScreen(
                     onClick = { showDeleteDialog = true },
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                SectionHeader(title = "Memories", subtitle = "Moments shared together")
+                if (uiState.memories.isEmpty()) {
+                    EmptyState(
+                        title = "No memories yet",
+                        description = "Memories from conversations will appear here."
+                    )
+                } else {
+                    uiState.memories.forEach { entity ->
+                        val memory = HomeMemoryMapper.toMemoryItem(entity, LocalDate.now())
+                        MemoryCard(
+                            title = memory.title,
+                            summary = memory.summary,
+                            dateText = memory.dateText,
+                            keywords = memory.keywords,
+                            onClick = { onOpenMemory(memory.memoryId) }
+                        )
+                    }
+                }
             }
         }
     }

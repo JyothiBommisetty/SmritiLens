@@ -31,6 +31,7 @@ class HomeMemoryMapperTest {
 
         val item = HomeMemoryMapper.toMemoryItem(entity, today)
 
+        assertEquals("mem-1", item.memoryId)
         assertEquals("Morning coffee", item.summary)
         assertEquals(listOf("coffee", "balcony"), item.keywords)
         assertEquals("Today", item.dateText)
@@ -132,6 +133,27 @@ class HomeMemoryMapperTest {
         )
 
         assertEquals("fallback", HomeMemoryMapper.positiveMemory(entities, "fallback"))
+    }
+
+    @Test
+    fun positiveMemoryIdSelectsNewestPositive() {
+        val entities = listOf(
+            memory("older-positive", today.minusDays(1).atTime(10, 0), summary = "Older", isPositiveMemory = true),
+            memory("non-positive", today.atTime(9, 0), summary = "Neutral"),
+            memory("newer-positive", today.atTime(11, 0), summary = "Newest", isPositiveMemory = true)
+        )
+
+        assertEquals("newer-positive", HomeMemoryMapper.positiveMemoryId(entities))
+    }
+
+    @Test
+    fun noPositiveMemoryIdReturnsNull() {
+        val entities = listOf(
+            memory("a", today.atTime(9, 0), summary = "A", isPositiveMemory = null),
+            memory("b", today.atTime(10, 0), summary = "B", isPositiveMemory = false)
+        )
+
+        assertEquals(null, HomeMemoryMapper.positiveMemoryId(entities))
     }
 
     private fun memory(

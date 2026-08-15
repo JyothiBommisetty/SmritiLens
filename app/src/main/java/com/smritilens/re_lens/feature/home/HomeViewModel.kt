@@ -73,6 +73,7 @@ class HomeViewModel @Inject constructor(
             currentDate = now.format(dateFormatter),
             currentTime = now.format(timeFormatter),
             positiveMemory = HomeMemoryMapper.positiveMemory(memories, FALLBACK_POSITIVE_MEMORY),
+            positiveMemoryId = HomeMemoryMapper.positiveMemoryId(memories),
             nextReminder = HomeReminderMapper.nextReminder(reminders, now)?.let { reminder ->
                 HomeUiState.ReminderItem(
                     title = reminder.title,

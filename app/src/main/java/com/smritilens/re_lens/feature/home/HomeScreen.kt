@@ -37,7 +37,8 @@ fun HomeScreen(
     onNavigateToReminders: () -> Unit,
     onNavigateToEmergency: () -> Unit,
     onNavigateToSettings: () -> Unit,
-    onNavigateToUnknownPeopleReview: () -> Unit
+    onNavigateToUnknownPeopleReview: () -> Unit,
+    onOpenMemory: (String) -> Unit
 ) {
     val viewModel: HomeViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsState()
@@ -56,7 +57,8 @@ fun HomeScreen(
             onNavigateToReminders = onNavigateToReminders,
             onNavigateToEmergency = onNavigateToEmergency,
             onNavigateToSettings = onNavigateToSettings,
-            onNavigateToUnknownPeopleReview = onNavigateToUnknownPeopleReview
+            onNavigateToUnknownPeopleReview = onNavigateToUnknownPeopleReview,
+            onOpenMemory = onOpenMemory
         )
     }
 }
@@ -71,7 +73,8 @@ private fun DashboardScreen(
     onNavigateToReminders: () -> Unit,
     onNavigateToEmergency: () -> Unit,
     onNavigateToSettings: () -> Unit,
-    onNavigateToUnknownPeopleReview: () -> Unit
+    onNavigateToUnknownPeopleReview: () -> Unit,
+    onOpenMemory: (String) -> Unit
 ) {
     AppScaffold(title = "Home") {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -91,7 +94,15 @@ private fun DashboardScreen(
                 )
 
                 SectionHeader(title = "Positive memory", subtitle = "A memory to hold on to")
-                PositiveMemoryCard(text = state.positiveMemory)
+                val positiveMemoryId = state.positiveMemoryId
+                PositiveMemoryCard(
+                    text = state.positiveMemory,
+                    onClick = if (positiveMemoryId != null) {
+                        { onOpenMemory(positiveMemoryId) }
+                    } else {
+                        null
+                    }
+                )
 
                 SectionHeader(title = "Next reminder")
                 val nextReminder = state.nextReminder
@@ -162,7 +173,8 @@ private fun DashboardScreen(
                             title = memory.title,
                             summary = memory.summary,
                             dateText = memory.dateText,
-                            keywords = memory.keywords
+                            keywords = memory.keywords,
+                            onClick = { onOpenMemory(memory.memoryId) }
                         )
                     }
                 }

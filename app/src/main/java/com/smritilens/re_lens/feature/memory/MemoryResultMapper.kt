@@ -10,9 +10,11 @@ import java.util.Locale
 /**
  * Display-ready memory item backing a [com.smritilens.re_lens.core.ui.components.MemoryCard].
  * Mirrors the home convention (`HomeUiState.MemoryItem`): title is derived from
- * the summary because `MemoryEntity` has no title column.
+ * the summary because `MemoryEntity` has no title column. [memoryId] is carried
+ * through so a tapped result can open the memory detail screen.
  */
 data class MemoryItem(
+    val memoryId: String,
     val title: String,
     val summary: String,
     val dateText: String,
@@ -42,6 +44,7 @@ internal object MemoryResultMapper {
     fun toMemoryItem(result: MemorySearchResult, today: LocalDate): MemoryItem {
         val memory = result.memory
         return MemoryItem(
+            memoryId = memory.memoryId,
             title = memory.summary,
             summary = memory.summary,
             dateText = dateTextFor(memory.dateTime, today),

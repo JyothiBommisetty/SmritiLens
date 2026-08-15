@@ -53,6 +53,9 @@ data class MemoryDetailRoute(val memoryId: String)
 data object RemindersRoute
 
 @Serializable
+data object AddReminderRoute
+
+@Serializable
 data object EmergencyRoute
 
 @Serializable

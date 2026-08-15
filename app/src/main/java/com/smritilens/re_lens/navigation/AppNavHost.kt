@@ -15,6 +15,7 @@ import com.smritilens.re_lens.feature.memory.memoryDetailDestination
 import com.smritilens.re_lens.feature.onboarding.onboardingDestination
 import com.smritilens.re_lens.feature.people.peopleDestination
 import com.smritilens.re_lens.feature.recognition.recognitionDestination
+import com.smritilens.re_lens.feature.reminders.addReminderDestination
 import com.smritilens.re_lens.feature.reminders.remindersDestination
 import com.smritilens.re_lens.feature.settings.settingsDestination
 import com.smritilens.re_lens.feature.splash.splashDestination
@@ -119,7 +120,12 @@ fun AppNavHost(
             onBack = { navController.popBackStack() }
         )
         remindersDestination(
-            onBack = { navController.popBackStack() }
+            onBack = { navController.popBackStack() },
+            onAddReminder = { navController.navigate(AddReminderRoute) }
+        )
+        addReminderDestination(
+            onBack = { navController.popBackStack() },
+            onSaved = { navController.popBackStack() }
         )
         emergencyDestination(
             onBack = { navController.popBackStack() }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,7 +37,10 @@ import com.smritilens.re_lens.core.ui.theme.Spacing
 import com.smritilens.re_lens.core.ui.theme.cardBody
 
 @Composable
-fun RemindersScreen(onBack: () -> Unit) {
+fun RemindersScreen(
+    onBack: () -> Unit,
+    onAddReminder: () -> Unit
+) {
     val viewModel: RemindersViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsState()
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
@@ -61,13 +65,23 @@ fun RemindersScreen(onBack: () -> Unit) {
         }
     }
 
-    AppScaffold(title = "Reminders", onBack = onBack) {
+    AppScaffold(
+        title = "Reminders",
+        onBack = onBack,
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = onAddReminder,
+                icon = {},
+                text = { Text(text = "Add Reminder") }
+            )
+        }
+    ) {
         when (val state = uiState) {
             RemindersUiState.Loading -> LoadingIndicator(label = "Loading reminders…")
 
             RemindersUiState.Empty -> EmptyState(
                 title = "No reminders yet",
-                description = "Upcoming reminders will appear here."
+                description = "Tap Add Reminder to create one."
             )
 
             is RemindersUiState.Error -> EmptyState(title = state.message)

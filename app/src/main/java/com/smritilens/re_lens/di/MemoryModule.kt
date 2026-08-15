@@ -18,6 +18,10 @@ import com.smritilens.re_lens.core.memory.reminder.DeterministicReminderEngine
 import com.smritilens.re_lens.core.memory.reminder.ReminderEngine
 import com.smritilens.re_lens.core.memory.search.MemorySearchEngine
 import com.smritilens.re_lens.core.memory.search.MemorySearchEngineImpl
+import com.smritilens.re_lens.core.reminder.ReminderCreator
+import com.smritilens.re_lens.core.reminder.ReminderCreatorImpl
+import com.smritilens.re_lens.core.reminder.ReminderIdGenerator
+import com.smritilens.re_lens.core.reminder.UuidReminderIdGenerator
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -81,4 +85,16 @@ abstract class MemoryModule {
     abstract fun bindConversationMemoryPipeline(
         impl: ConversationMemoryPipelineImpl
     ): ConversationMemoryPipeline
+
+    @Binds
+    @Singleton
+    abstract fun bindReminderCreator(
+        impl: ReminderCreatorImpl
+    ): ReminderCreator
+
+    @Binds
+    @Singleton
+    abstract fun bindReminderIdGenerator(
+        impl: UuidReminderIdGenerator
+    ): ReminderIdGenerator
 }

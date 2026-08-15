@@ -1,6 +1,5 @@
 package com.smritilens.re_lens.feature.camera
 
-import android.content.Context
 import androidx.camera.view.PreviewView
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.SavedStateHandle
@@ -9,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.smritilens.re_lens.core.ai.contracts.FaceEmbeddingEngine
 import com.smritilens.re_lens.core.common.OperationResult
 import com.smritilens.re_lens.core.model.CaptureAngle
+import com.smritilens.re_lens.core.storage.FileStorageManager
 import com.smritilens.re_lens.core.vision.FaceDetectionEngine
 import com.smritilens.re_lens.core.vision.model.DetectedFace
 import com.smritilens.re_lens.feature.camera.analyzer.FrameAnalyzer
@@ -17,7 +17,6 @@ import com.smritilens.re_lens.data.local.entity.FaceEmbeddingEntity
 import com.smritilens.re_lens.domain.repository.FaceCaptureRepository
 import com.smritilens.re_lens.domain.repository.FaceEmbeddingRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.time.LocalDateTime
 import java.util.UUID
@@ -39,7 +38,7 @@ class CameraViewModel @Inject constructor(
     private val faceCaptureRepository: FaceCaptureRepository,
     private val faceEmbeddingRepository: FaceEmbeddingRepository,
     private val faceEmbeddingEngine: FaceEmbeddingEngine,
-    @param:ApplicationContext private val context: Context,
+    private val fileStorageManager: FileStorageManager,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -165,14 +164,13 @@ class CameraViewModel @Inject constructor(
                 return@launch
             }
 
-            val directory = File(context.filesDir, CAPTURE_DIRECTORY + File.separator + pid)
-            if (!directory.exists() && !directory.mkdirs()) {
+            val destination = try {
+                fileStorageManager.createCaptureImage(pid, angle)
+            } catch (e: Exception) {
                 _isCapturing.value = false
                 _errorMessage.value = "Could not create the capture directory."
                 return@launch
             }
-            val fileName = "${angle.name}_${System.currentTimeMillis()}.jpg"
-            val destination = File(directory, fileName)
             cameraController.captureImage(
                 destination = destination,
                 onSuccess = { file -> persistEmbeddedCapture(pid, angle, file, onCaptured, onError) },
@@ -223,13 +221,13 @@ class CameraViewModel @Inject constructor(
                         _isCapturing.value = false
                         onCaptured()
                     } catch (e: Exception) {
-                        file.delete()
+                        fileStorageManager.delete(file)
                         _isCapturing.value = false
                         onError(e)
                     }
                 }
                 is OperationResult.Error -> {
-                    file.delete()
+                    fileStorageManager.delete(file)
                     _isCapturing.value = false
                     _errorMessage.value = result.message
                 }
@@ -254,7 +252,6 @@ class CameraViewModel @Inject constructor(
     private companion object {
         const val KEY_PERSON_ID = "personId"
         const val KEY_CAPTURE_ANGLE = "captureAngle"
-        const val CAPTURE_DIRECTORY = "face_captures"
         const val DUPLICATE_ANGLE_MESSAGE = "This angle has already been captured for this person."
 
         private fun restoredCaptureAngle(savedStateHandle: SavedStateHandle): CaptureAngle? {

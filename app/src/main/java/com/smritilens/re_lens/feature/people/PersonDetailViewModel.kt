@@ -3,10 +3,12 @@ package com.smritilens.re_lens.feature.people
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.smritilens.re_lens.core.storage.FileStorageManager
 import com.smritilens.re_lens.domain.repository.FaceCaptureRepository
 import com.smritilens.re_lens.domain.repository.MemoryRepository
 import com.smritilens.re_lens.domain.repository.PersonRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -20,7 +22,8 @@ class PersonDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val personRepository: PersonRepository,
     private val faceCaptureRepository: FaceCaptureRepository,
-    private val memoryRepository: MemoryRepository
+    private val memoryRepository: MemoryRepository,
+    private val fileStorageManager: FileStorageManager
 ) : ViewModel() {
 
     private val personId: String = savedStateHandle[KEY_PERSON_ID] ?: ""
@@ -46,6 +49,14 @@ class PersonDetailViewModel @Inject constructor(
     fun delete() {
         viewModelScope.launch {
             personRepository.getPerson(personId)?.let { person ->
+                // Free the person's on-disk images alongside the database rows:
+                // wizard captures live under face_captures/{personId}/, while a
+                // promoted unknown-person snapshot can live under
+                // recognition_captures/, so both are removed here.
+                fileStorageManager.deleteCapturesFor(personId)
+                person.snapshotPath?.let { path ->
+                    fileStorageManager.delete(File(path))
+                }
                 personRepository.delete(person)
                 _isDeleted.emit(Unit)
             }

@@ -5,7 +5,6 @@ import com.smritilens.re_lens.core.model.CaptureAngle
 import com.smritilens.re_lens.core.storage.FileStorageManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
-import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -16,41 +15,33 @@ import javax.inject.Singleton
  * `CameraViewModel` (`filesDir/face_captures/{personId}/{angle}_{ts}.jpg`) and
  * `RecognitionViewModel` (`filesDir/recognition_captures/recognition_{ts}.jpg`)
  * so a later migration of those call sites does not change the layout.
+ *
+ * All filesystem mechanics live in [CaptureFileOperations], which is pure JVM
+ * (no Android types) so the create/delete behavior can be unit-tested without
+ * an Android runtime.
  */
 @Singleton
 class FileStorageManagerImpl @Inject constructor(
-    @param:ApplicationContext private val context: Context
+    @ApplicationContext context: Context
 ) : FileStorageManager {
 
+    private val operations = CaptureFileOperations(context.filesDir)
+
     override fun capturesRootDirectory(): File =
-        File(context.filesDir, CAPTURES_DIRECTORY).apply { mkdirs() }
+        operations.capturesRootDirectory()
 
     override fun recognitionDirectory(): File =
-        File(context.filesDir, RECOGNITION_DIRECTORY).apply { mkdirs() }
+        operations.recognitionDirectory()
 
-    override fun createCaptureImage(personId: String, captureAngle: CaptureAngle): File {
-        val personDirectory = File(capturesRootDirectory(), personId)
-        if (!personDirectory.exists() && !personDirectory.mkdirs()) {
-            throw IOException("Could not create capture directory: $personDirectory")
-        }
-        return File(personDirectory, "${captureAngle.name}_${System.currentTimeMillis()}.jpg")
-    }
+    override fun createCaptureImage(personId: String, captureAngle: CaptureAngle): File =
+        operations.createCaptureImage(personId, captureAngle)
 
     override fun createRecognitionImage(): File =
-        File(recognitionDirectory(), "recognition_${System.currentTimeMillis()}.jpg")
+        operations.createRecognitionImage()
 
-    override fun deleteCapturesFor(personId: String): Boolean {
-        val personDirectory = File(capturesRootDirectory(), personId)
-        if (!personDirectory.exists()) return true
-        val childrenDeleted = personDirectory.listFiles()?.all { it.delete() } ?: true
-        return childrenDeleted && personDirectory.delete()
-    }
+    override fun deleteCapturesFor(personId: String): Boolean =
+        operations.deleteCapturesFor(personId)
 
     override fun delete(file: File): Boolean =
-        file.exists() && file.delete()
-
-    private companion object {
-        const val CAPTURES_DIRECTORY = "face_captures"
-        const val RECOGNITION_DIRECTORY = "recognition_captures"
-    }
+        operations.delete(file)
 }

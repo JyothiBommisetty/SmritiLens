@@ -1,18 +1,17 @@
 package com.smritilens.re_lens.feature.recognition
 
-import android.content.Context
 import androidx.camera.view.PreviewView
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.smritilens.re_lens.core.ai.contracts.FaceRecognitionEngine
 import com.smritilens.re_lens.core.common.OperationResult
+import com.smritilens.re_lens.core.storage.FileStorageManager
 import com.smritilens.re_lens.core.vision.FaceDetectionEngine
 import com.smritilens.re_lens.core.vision.model.DetectedFace
 import com.smritilens.re_lens.feature.camera.CameraController
 import com.smritilens.re_lens.feature.camera.analyzer.FrameAnalyzer
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
 import kotlin.math.roundToInt
@@ -30,7 +29,7 @@ class RecognitionViewModel @Inject constructor(
     private val cameraController: CameraController,
     private val faceDetectionEngine: FaceDetectionEngine,
     private val faceRecognitionEngine: FaceRecognitionEngine,
-    @param:ApplicationContext private val context: Context
+    private val fileStorageManager: FileStorageManager
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<RecognitionUiState>(RecognitionUiState.LoadingCamera)
@@ -94,18 +93,19 @@ class RecognitionViewModel @Inject constructor(
         _isRecognizing.value = true
         _uiState.value = RecognitionUiState.Recognizing
 
-        val directory = File(context.filesDir, RECOGNITION_DIRECTORY)
+        val directory = fileStorageManager.recognitionDirectory()
         if (!directory.exists() && !directory.mkdirs()) {
             _isRecognizing.value = false
             _uiState.value = RecognitionUiState.Failed("Could not prepare storage for the capture.")
             return
         }
-        val destination = File(directory, "recognition_${System.currentTimeMillis()}.jpg")
+        val destination = fileStorageManager.createRecognitionImage()
         cameraController.captureImage(
             destination = destination,
             onSuccess = { file -> runRecognition(file) },
             onError = { error ->
                 _isRecognizing.value = false
+                fileStorageManager.delete(destination)
                 _uiState.value = RecognitionUiState.Failed(error.message ?: "Capture failed.")
             }
         )
@@ -115,6 +115,11 @@ class RecognitionViewModel @Inject constructor(
         viewModelScope.launch {
             val result = faceRecognitionEngine.recognize(file.absolutePath)
             _isRecognizing.value = false
+            val persistedAsUnknown = result is OperationResult.Success &&
+                result.data.unknownPeople.isNotEmpty()
+            if (!persistedAsUnknown) {
+                fileStorageManager.delete(file)
+            }
             when (result) {
                 is OperationResult.Success -> {
                     val personId = bestRecognizedPersonId(result.data.recognizedPeople)
@@ -152,9 +157,5 @@ class RecognitionViewModel @Inject constructor(
         analyzerScope.cancel()
         faceDetectionEngine.close()
         cameraController.unbind()
-    }
-
-    private companion object {
-        const val RECOGNITION_DIRECTORY = "recognition_captures"
     }
 }

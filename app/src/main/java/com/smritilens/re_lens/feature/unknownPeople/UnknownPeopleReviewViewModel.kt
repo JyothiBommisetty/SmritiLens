@@ -3,8 +3,10 @@ package com.smritilens.re_lens.feature.unknownPeople
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.smritilens.re_lens.core.model.CaregiverStatus
+import com.smritilens.re_lens.core.storage.FileStorageManager
 import com.smritilens.re_lens.domain.repository.UnknownPersonRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,13 +18,15 @@ import kotlinx.coroutines.launch
  * Drives the caregiver review queue from [UnknownPersonRepository.observeAll].
  * UNREVIEWED rows form the active review queue; APPROVED rows are exposed
  * separately so the caregiver can promote them into the people gallery.
- * Approve/reject persist the new [CaregiverStatus] through the repository, and
- * the row leaves the queue automatically when the Room Flow re-emits. No other
+ * Approve persists the new [CaregiverStatus] through the repository; reject
+ * deletes the person's face snapshot and the row itself. In both cases the row
+ * leaves the queue automatically when the Room Flow re-emits. No other
  * repository or engine is touched, and raw exceptions never reach the UI.
  */
 @HiltViewModel
 class UnknownPeopleReviewViewModel @Inject constructor(
-    private val unknownPersonRepository: UnknownPersonRepository
+    private val unknownPersonRepository: UnknownPersonRepository,
+    private val fileStorageManager: FileStorageManager
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<UnknownPeopleReviewUiState>(
@@ -75,16 +79,22 @@ class UnknownPeopleReviewViewModel @Inject constructor(
         }
     }
 
-    /** Rejects [unknownPersonId], preserving any existing label/relationship. */
+    /**
+     * Rejects [unknownPersonId]: deletes the person's face snapshot and the
+     * corresponding unknown-person row. A rejected row is invisible to every
+     * screen, so retaining it (and its face image) indefinitely is dead data
+     * with no consumer — removing both keeps the database and on-disk files
+     * consistent. File deletion is best-effort: a failure does not block the
+     * row removal or crash the flow.
+     */
     fun reject(unknownPersonId: String) {
         viewModelScope.launch {
             try {
                 val entity = unknownPersonRepository.getById(unknownPersonId)
                     ?: return@launch
                 if (entity.caregiverStatus != CaregiverStatus.UNREVIEWED) return@launch
-                unknownPersonRepository.update(
-                    entity.copy(caregiverStatus = CaregiverStatus.REJECTED)
-                )
+                fileStorageManager.delete(File(entity.snapshotPath))
+                unknownPersonRepository.delete(entity)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

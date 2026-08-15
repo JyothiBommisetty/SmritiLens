@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.smritilens.re_lens.core.model.CaptureAngle
+import com.smritilens.re_lens.core.storage.FileStorageManager
 import com.smritilens.re_lens.domain.repository.FaceCaptureRepository
 import com.smritilens.re_lens.domain.repository.FaceEmbeddingRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -29,6 +30,7 @@ import kotlinx.coroutines.launch
 class FaceRegistrationViewModel @Inject constructor(
     private val faceEmbeddingRepository: FaceEmbeddingRepository,
     private val faceCaptureRepository: FaceCaptureRepository,
+    private val fileStorageManager: FileStorageManager,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -111,6 +113,10 @@ class FaceRegistrationViewModel @Inject constructor(
         viewModelScope.launch {
             faceCaptureRepository.deleteByPersonId(personId)
             faceEmbeddingRepository.deleteByPersonId(personId)
+            // Old capture files are no longer referenced by any database row
+            // after the deletes above; free them too so a retake does not leave
+            // orphaned images under face_captures/{personId}/.
+            fileStorageManager.deleteCapturesFor(personId)
         }
         _uiState.value = captureState(
             step = FaceCaptureStep.ALL.first(),

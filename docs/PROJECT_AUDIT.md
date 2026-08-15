@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `2dc3e5e` (Task 5.24 — Storage Management Screen). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `d09bf40` (Task 5.25 — Manual Reminder Creation). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` (313 tests, 0 failures, 0 errors), `compileDebugAndroidTestKotlin` and `lintDebug` (0 errors, 25 version-update notices only) all pass.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -798,6 +798,7 @@ debt.
 ## Appendix: git history (evidence of progress)
 
 ```
+d09bf40 Task 5.25: Manual Reminder Creation
 2dc3e5e Task 5.24: Storage Management Screen
 5a9e2b5 Task 5.23: File Image Lifecycle Cleanup
 52db99d Task 5.22: Memory Detail and Browse

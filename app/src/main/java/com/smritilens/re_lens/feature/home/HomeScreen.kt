@@ -50,6 +50,7 @@ fun HomeScreen(
 
         is HomeUiState.Dashboard -> DashboardScreen(
             state = state,
+            onNavigateToOnboarding = onNavigateToOnboarding,
             onNavigateToPeople = onNavigateToPeople,
             onNavigateToRecognition = onNavigateToRecognition,
             onNavigateToConversation = onNavigateToConversation,
@@ -66,6 +67,7 @@ fun HomeScreen(
 @Composable
 private fun DashboardScreen(
     state: HomeUiState.Dashboard,
+    onNavigateToOnboarding: () -> Unit,
     onNavigateToPeople: () -> Unit,
     onNavigateToRecognition: () -> Unit,
     onNavigateToConversation: () -> Unit,
@@ -120,6 +122,11 @@ private fun DashboardScreen(
                 }
 
                 SectionHeader(title = "Quick actions", subtitle = "What would you like to do?")
+                QuickActionButton(
+                    title = "How It Works",
+                    subtitle = "A quick tour of SmritiLens",
+                    onClick = onNavigateToOnboarding
+                )
                 QuickActionButton(
                     title = "Family & Friends",
                     subtitle = "View and manage the people you know",

@@ -41,7 +41,8 @@ fun AppNavHost(
             }
         )
         onboardingDestination(
-            onBack = { navController.popBackStack() }
+            onBack = { navController.popBackStack() },
+            onGetStarted = { navController.popBackStack() }
         )
         homeDestination(
             onNavigateToOnboarding = { navController.navigate(OnboardingRoute) },

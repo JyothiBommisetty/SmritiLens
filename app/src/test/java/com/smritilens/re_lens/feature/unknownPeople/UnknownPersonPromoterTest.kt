@@ -305,6 +305,9 @@ class UnknownPersonPromoterTest {
         override fun observeByPersonId(personId: String): Flow<List<FaceCaptureEntity>> =
             flowOf(inserted.filter { it.personId == personId })
 
+        override fun observeAllImagePaths(): Flow<List<String>> =
+            flowOf(inserted.map { it.imagePath })
+
         override suspend fun insert(capture: FaceCaptureEntity): Long {
             log?.add("capture.insert")
             insertError?.let { throw it }

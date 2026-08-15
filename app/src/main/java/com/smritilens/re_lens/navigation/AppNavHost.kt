@@ -18,6 +18,7 @@ import com.smritilens.re_lens.feature.recognition.recognitionDestination
 import com.smritilens.re_lens.feature.reminders.remindersDestination
 import com.smritilens.re_lens.feature.settings.settingsDestination
 import com.smritilens.re_lens.feature.splash.splashDestination
+import com.smritilens.re_lens.feature.storage.storageDestination
 import com.smritilens.re_lens.feature.unknownPeople.unknownPeopleReviewDestination
 
 @Composable
@@ -125,7 +126,11 @@ fun AppNavHost(
         )
         settingsDestination(
             onBack = { navController.popBackStack() },
-            onNavigateToCaregiverSetup = { navController.navigate(CaregiverSetupRoute) }
+            onNavigateToCaregiverSetup = { navController.navigate(CaregiverSetupRoute) },
+            onNavigateToStorage = { navController.navigate(StorageRoute) }
+        )
+        storageDestination(
+            onBack = { navController.popBackStack() }
         )
         caregiverSetupDestination(
             onBack = { navController.popBackStack() },

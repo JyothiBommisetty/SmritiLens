@@ -59,6 +59,9 @@ data object EmergencyRoute
 data object SettingsRoute
 
 @Serializable
+data object StorageRoute
+
+@Serializable
 data object CaregiverSetupRoute
 
 @Serializable

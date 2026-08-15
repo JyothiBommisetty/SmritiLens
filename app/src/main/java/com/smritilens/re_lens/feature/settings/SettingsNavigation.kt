@@ -6,12 +6,14 @@ import com.smritilens.re_lens.navigation.SettingsRoute
 
 fun NavGraphBuilder.settingsDestination(
     onBack: () -> Unit,
-    onNavigateToCaregiverSetup: () -> Unit
+    onNavigateToCaregiverSetup: () -> Unit,
+    onNavigateToStorage: () -> Unit
 ) {
     composable<SettingsRoute> {
         SettingsScreen(
             onBack = onBack,
-            onNavigateToCaregiverSetup = onNavigateToCaregiverSetup
+            onNavigateToCaregiverSetup = onNavigateToCaregiverSetup,
+            onNavigateToStorage = onNavigateToStorage
         )
     }
 }

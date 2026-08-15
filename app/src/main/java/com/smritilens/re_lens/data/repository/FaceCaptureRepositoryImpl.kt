@@ -13,6 +13,9 @@ class FaceCaptureRepositoryImpl @Inject constructor(
     override fun observeByPersonId(personId: String): Flow<List<FaceCaptureEntity>> =
         faceCaptureDao.observeByPersonId(personId)
 
+    override fun observeAllImagePaths(): Flow<List<String>> =
+        faceCaptureDao.observeAllImagePaths()
+
     override suspend fun insert(capture: FaceCaptureEntity): Long =
         faceCaptureDao.insert(capture)
 

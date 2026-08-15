@@ -35,6 +35,7 @@ import com.smritilens.re_lens.core.ui.theme.cardTitle
 fun SettingsScreen(
     onBack: () -> Unit,
     onNavigateToCaregiverSetup: () -> Unit,
+    onNavigateToStorage: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -69,6 +70,15 @@ fun SettingsScreen(
             SecondaryButton(
                 text = "Caregiver contact",
                 onClick = onNavigateToCaregiverSetup,
+                modifier = Modifier.fillMaxWidth()
+            )
+            SectionHeader(
+                title = "Data",
+                subtitle = "Storage used on this device and temporary capture files."
+            )
+            SecondaryButton(
+                text = "Storage",
+                onClick = onNavigateToStorage,
                 modifier = Modifier.fillMaxWidth()
             )
         }

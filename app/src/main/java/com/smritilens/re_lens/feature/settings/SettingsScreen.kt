@@ -73,6 +73,11 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth()
             )
             SectionHeader(
+                title = "Caregiver sync",
+                subtitle = "Sharing memories and reminders with a paired device."
+            )
+            SyncStatusRow(uiState)
+            SectionHeader(
                 title = "Data",
                 subtitle = "Storage used on this device and temporary capture files."
             )
@@ -80,6 +85,35 @@ fun SettingsScreen(
                 text = "Storage",
                 onClick = onNavigateToStorage,
                 modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun SyncStatusRow(uiState: SettingsUiState) {
+    if (uiState !is SettingsUiState.Ready) return
+    val colors = MaterialTheme.colorScheme
+    val status = uiState.syncStatus
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(CornerRadius.Large),
+        colors = CardDefaults.cardColors(
+            containerColor = colors.surfaceVariant,
+            contentColor = colors.onSurface
+        )
+    ) {
+        Column(modifier = Modifier.padding(Dimensions.CardContentPadding)) {
+            Text(
+                text = status.availability.name,
+                style = MaterialTheme.typography.cardTitle(),
+                color = colors.onSurface
+            )
+            Spacer(modifier = Modifier.height(Spacing.XS))
+            Text(
+                text = status.message,
+                style = MaterialTheme.typography.cardBody(),
+                color = colors.onSurfaceVariant
             )
         }
     }

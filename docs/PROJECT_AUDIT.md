@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `2afa83f` (Task 6.5 — Remove Dead Legacy core/ai Surface). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `0bdce54` (Task 6.6 — Wizard Resume/Retake Reducer). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` (313 tests, 0 failures, 0 errors), `compileDebugAndroidTestKotlin` and `lintDebug` (0 errors, 25 version-update notices only) all pass.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -798,6 +798,7 @@ debt.
 ## Appendix: git history (evidence of progress)
 
 ```
+0bdce54 Task 6.6: Wizard Resume/Retake Reducer
 2afa83f Task 6.5: Remove Dead Legacy core/ai Surface
 43125c8 Task 6.4: Settings Persistence and First-Launch Onboarding Gating
 c6fb759 Task 6.3: Encryption at Rest, Image Files Only

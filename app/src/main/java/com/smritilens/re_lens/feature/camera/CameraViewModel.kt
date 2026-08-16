@@ -62,7 +62,7 @@ class CameraViewModel @Inject constructor(
         scope = analyzerScope,
         engine = faceDetectionEngine,
         onFacesDetected = { faces -> onFacesDetected(faces) },
-        onError = { }
+        onError = { _ -> surfaceDetectionError() }
     )
 
     init {
@@ -243,6 +243,22 @@ class CameraViewModel @Inject constructor(
         _errorMessage.value = null
     }
 
+    /**
+     * Surfaces a frame-analysis failure. Throttled to the transition back to a
+     * clear state so a broken feed announces the problem once instead of
+     * spamming a snackbar on every frame.
+     */
+    private fun surfaceDetectionError() {
+        if (_errorMessage.value == null) {
+            _errorMessage.value = FACE_DETECTION_MESSAGE
+        }
+    }
+
+    /** Surfaces a capture/persist failure with a fixed, patient-safe message. */
+    fun onCaptureFailure() {
+        _errorMessage.value = UNABLE_TO_SAVE_MESSAGE
+    }
+
     override fun onCleared() {
         analyzerScope.cancel()
         faceDetectionEngine.close()
@@ -253,6 +269,8 @@ class CameraViewModel @Inject constructor(
         const val KEY_PERSON_ID = "personId"
         const val KEY_CAPTURE_ANGLE = "captureAngle"
         const val DUPLICATE_ANGLE_MESSAGE = "This angle has already been captured for this person."
+        const val FACE_DETECTION_MESSAGE = "Face detection is temporarily unavailable."
+        const val UNABLE_TO_SAVE_MESSAGE = "Unable to save the capture. Please try again."
 
         private fun restoredCaptureAngle(savedStateHandle: SavedStateHandle): CaptureAngle? {
             val name: String? = savedStateHandle[KEY_CAPTURE_ANGLE]

@@ -32,6 +32,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -97,7 +101,7 @@ fun CameraPreviewScreen(
                 onCapture = {
                     viewModel.capturePhoto(
                         onCaptured = onCaptured,
-                        onError = { }
+                        onError = { viewModel.onCaptureFailure() }
                     )
                 }
             )
@@ -218,7 +222,17 @@ private fun FaceOverlay(
     detectedFaces: List<DetectedFace>,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier) {
+    val overlayDescription = if (detectedFaces.isEmpty()) {
+        "Face tracking: no face in view"
+    } else {
+        "Face tracking: ${detectedFaces.size} face(s) in view"
+    }
+    Canvas(
+        modifier = modifier.semantics {
+            contentDescription = overlayDescription
+            liveRegion = LiveRegionMode.Assertive
+        }
+    ) {
         val width = size.width
         val height = size.height
         detectedFaces.forEach { face ->

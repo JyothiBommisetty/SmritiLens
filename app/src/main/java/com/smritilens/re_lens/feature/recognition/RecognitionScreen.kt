@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +33,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -52,8 +59,18 @@ fun RecognitionScreen(
     val uiState by viewModel.uiState.collectAsState()
     val detectedFaces by viewModel.detectedFaces.collectAsState()
     val isRecognizing by viewModel.isRecognizing.collectAsState()
+    val errorMessage by viewModel.errorMessage.collectAsState()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(errorMessage) {
+        errorMessage?.let {
+            snackbarHostState.showSnackbar(it, duration = SnackbarDuration.Short)
+            viewModel.clearError()
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -114,6 +131,10 @@ fun RecognitionScreen(
                 onBack = onBack
             )
         }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
     }
 }
 
@@ -153,7 +174,17 @@ private fun FaceOverlay(
     detectedFaces: List<DetectedFace>,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier) {
+    val overlayDescription = if (detectedFaces.isEmpty()) {
+        "Face tracking: no face in view"
+    } else {
+        "Face tracking: ${detectedFaces.size} face(s) in view"
+    }
+    Canvas(
+        modifier = modifier.semantics {
+            contentDescription = overlayDescription
+            liveRegion = LiveRegionMode.Assertive
+        }
+    ) {
         val width = size.width
         val height = size.height
         detectedFaces.forEach { face ->

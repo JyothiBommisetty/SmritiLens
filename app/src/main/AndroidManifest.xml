@@ -10,16 +10,20 @@
         android:name="android.hardware.camera.any"
         android:required="false" />
 
+    <!-- Backup is fully disabled (allowBackup="false"): every app artifact is
+         personal data (face captures, 512-dim embeddings, unknown-person
+         snapshots, the plaintext database). The DataExtractionRules lint check
+         is intentionally suppressed — on Android 12+ it only requests a rules
+         declaration, and rules are inert while backup is switched off. -->
     <application
         android:name=".MemoryAssistantApplication"
-        android:allowBackup="true"
-        android:dataExtractionRules="@xml/data_extraction_rules"
-        android:fullBackupContent="@xml/backup_rules"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.RElens">
+        android:theme="@style/Theme.RElens"
+        tools:ignore="DataExtractionRules">
         <activity
             android:name=".MainActivity"
             android:exported="true"

@@ -41,12 +41,16 @@ class RecognitionViewModel @Inject constructor(
     private val _isRecognizing = MutableStateFlow(false)
     val isRecognizing: StateFlow<Boolean> = _isRecognizing.asStateFlow()
 
+    /** One-shot, user-facing message (cleared via [clearError]). */
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+
     private val analyzerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val frameAnalyzer = FrameAnalyzer(
         scope = analyzerScope,
         engine = faceDetectionEngine,
         onFacesDetected = { faces -> _detectedFaces.value = faces },
-        onError = { }
+        onError = { _ -> surfaceDetectionError() }
     )
 
     init {
@@ -149,6 +153,26 @@ class RecognitionViewModel @Inject constructor(
     /** Returns to the live preview so a new capture can be made. */
     fun retry() {
         _uiState.value = RecognitionUiState.CameraPreview
+    }
+
+    /** Clears the last user-facing frame-analysis message. */
+    fun clearError() {
+        _errorMessage.value = null
+    }
+
+    /**
+     * Surfaces a frame-analysis failure. Throttled to the transition back to a
+     * clear state so a broken feed announces the problem once instead of
+     * spamming a snackbar on every frame.
+     */
+    private fun surfaceDetectionError() {
+        if (_errorMessage.value == null) {
+            _errorMessage.value = FACE_DETECTION_MESSAGE
+        }
+    }
+
+    private companion object {
+        const val FACE_DETECTION_MESSAGE = "Face detection is temporarily unavailable."
     }
 
     private fun Float.toPercent(): Int = (this * 100).roundToInt().coerceIn(0, 100)

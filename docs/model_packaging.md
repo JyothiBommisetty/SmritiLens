@@ -18,44 +18,40 @@ loader code referenced below; this document is a packaging guide over it.
 | **Contract** | Input `[1, 160, 160, 3]` `FLOAT32`, pixels normalized to `[-1, 1]` (RGB); output a flat `float[512]` embedding |
 | **Model family** | FaceNet-style (MobileNet-ish backbone) producing 512-d embeddings |
 | **Bundled location** | `app/src/main/assets/face_embedding.tflite` |
-| **Runtime location** | `filesDir/face_embedding.tflite` (see discrepancy note below) |
+| **Runtime location** | `filesDir/face_embedding.tflite` |
 | **Model version** | `"1.0"` (stamped on every produced `FaceEmbedding`) |
 | **Loaders** | `core/vision/FaceModelLoader.kt`, `core/ai/impl/FaceModelLoader.kt` |
 
 ### How it is consumed
+Both consumers resolve the same way, **`filesDir/face_embedding.tflite` first,
+then `assets/`** (an asset is copied out atomically — `.tmp` + rename — and
+never overwrites an existing runtime file). A zero-length runtime file is
+treated as absent.
 - **Registration captures** (`CameraViewModel`) embed through the `core/ai`
   stack (`core/ai/impl/TFLiteFaceEmbeddingEngine` → `core/ai/impl/FaceModelLoader`).
-  Resolution is **`filesDir/face_embedding.tflite` first, then `assets/`** (an
-  asset is copied out atomically — `.tmp` + rename — and never overwrites an
-  existing runtime file). A zero-length runtime file is treated as absent.
 - **"Who Is This?" recognition** (`RecognitionEngineImpl` → `core/vision/
   TFLiteFaceEmbeddingEngine`) embeds through the `core/vision` stack
-  (`core/vision/FaceModelLoader`), which resolves **from `assets/` only** and
-  memory-maps the asset. It additionally validates the tensor contract up front
-  (FLOAT32, `[1,160,160,3]`, 512-d output) and rejects mismatched models as
-  `INVALID_TENSOR_SHAPE`.
+  (`core/vision/FaceModelLoader`). It additionally validates the tensor
+  contract up front (FLOAT32, `[1,160,160,3]`, 512-d output) and rejects
+  mismatched models as `INVALID_TENSOR_SHAPE`.
 - **Provisioning status** (`core/provisioning/ModelStatusProvider`) reports the
-  face model as configured when either location is non-empty, using the
-  `core/ai/impl` loader's file names.
+  face model as configured when either location is non-empty, using the same
+  file names.
 
 ### Absent-model behavior
 `requireInterpreter()` throws `FaceEmbeddingException(MODEL_NOT_AVAILABLE)`
 with the message *"FaceNet model is not available. Add `face_embedding.tflite`
-to assets."* A corrupt/malformed asset is a distinct
-`MODEL_LOAD_FAILURE`; a wrong tensor shape is `INVALID_TENSOR_SHAPE`.
+to assets or place a model at `filesDir/face_embedding.tflite`."* A
+corrupt/malformed model is a distinct `MODEL_LOAD_FAILURE`; a wrong tensor
+shape is `INVALID_TENSOR_SHAPE`.
 
 ### Packaging steps
 1. Export/train a FaceNet model that accepts `[1,160,160,3]` FLOAT32 input in
    `[-1,1]` and emits a 512-element output vector.
-2. Place it at `app/src/main/assets/face_embedding.tflite`. No manifest,
-   gradle or build change is needed — `assets/` is packed automatically.
-
-> **Known discrepancy.** Provisioning status and the registration path accept
-> `filesDir/face_embedding.tflite`, but the recognition path reads `assets/`
-> only. A model placed **only** under `filesDir` will report "configured" yet
-> still fail recognition with `MODEL_NOT_AVAILABLE`. Bundling under `assets/`
-> satisfies all three consumers; aligning the `core/vision` loader to the
-> filesDir-first resolution used everywhere else is tracked separately.
+2. Either place it at `app/src/main/assets/face_embedding.tflite` (no manifest,
+   gradle or build change is needed — `assets/` is packed automatically), or
+   copy it to `filesDir/face_embedding.tflite` at runtime. Both locations
+   satisfy every consumer.
 
 ---
 

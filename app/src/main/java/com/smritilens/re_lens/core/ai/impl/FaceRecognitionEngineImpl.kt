@@ -7,7 +7,6 @@ import com.smritilens.re_lens.core.ai.models.RecognitionResult
 import com.smritilens.re_lens.core.ai.models.RecognizedPerson
 import com.smritilens.re_lens.core.ai.models.UnknownPerson
 import com.smritilens.re_lens.core.common.OperationResult
-import com.smritilens.re_lens.core.model.CaptureAngle
 import com.smritilens.re_lens.core.model.CaregiverStatus
 import com.smritilens.re_lens.data.local.entity.UnknownPersonEntity
 import com.smritilens.re_lens.domain.repository.FaceEmbeddingRepository
@@ -18,7 +17,6 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Named
 import javax.inject.Singleton
-import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -63,7 +61,7 @@ class FaceRecognitionEngineImpl @Inject constructor(
                 OperationResult.Loading -> OperationResult.Loading
                 is OperationResult.Success -> {
                     val query = queryResult.data.embedding
-                    if (!query.isUsable()) {
+                    if (!matcher.isUsable(query)) {
                         OperationResult.Error(
                             message = "Could not produce a usable query embedding.",
                             cause = RecognitionError("Unusable embedding generated from: $snapshotPath")
@@ -76,9 +74,9 @@ class FaceRecognitionEngineImpl @Inject constructor(
         }
 
     /**
-     * Scans the whole gallery once, keeps the best scoring row (and its
-     * person + angle), then applies the threshold. O(n) with a single pass and
-     * no per-row allocations beyond the score bookkeeping.
+     * Scans the whole gallery once via [EmbeddingMatcher.bestMatch], keeps the
+     * best scoring row (and its person + angle), then applies the threshold.
+     * O(n) with a single pass and no per-row allocations.
      */
     private suspend fun matchAndDecide(
         snapshotPath: String,
@@ -86,21 +84,20 @@ class FaceRecognitionEngineImpl @Inject constructor(
     ): OperationResult<RecognitionResult> {
         val stored = faceEmbeddingRepository.getAll()
 
-        var bestCosine = -1f
-        var bestPersonId: String? = null
-        var bestAngle: CaptureAngle? = null
-        for (entity in stored) {
-            val cosine = cosineSimilarity(query, entity.embedding) ?: continue
-            if (cosine > bestCosine) {
-                bestCosine = cosine
-                bestPersonId = entity.personId
-                bestAngle = entity.captureAngle
+        val match = matcher.bestMatch(
+            query = query,
+            candidates = stored.asSequence().map {
+                EmbeddingMatcher.Candidate(
+                    personId = it.personId,
+                    captureAngle = it.captureAngle,
+                    embedding = it.embedding
+                )
             }
-        }
+        )
 
-        val matchesThreshold = bestPersonId != null && bestCosine >= matchThreshold
+        val matchesThreshold = match != null && matcher.isAboveThreshold(match)
         if (!matchesThreshold) {
-            val unknown = persistUnknown(snapshotPath, query, bestCosine)
+            val unknown = persistUnknown(snapshotPath, query, match?.cosine ?: -1f)
             return OperationResult.Success(
                 RecognitionResult(
                     snapshotPath = snapshotPath,
@@ -111,14 +108,14 @@ class FaceRecognitionEngineImpl @Inject constructor(
         }
 
         val people = personRepository.observePeople().first()
-        val person = people.firstOrNull { it.personId == bestPersonId }
+        val person = people.firstOrNull { it.personId == match.personId }
             ?: // Enrolled embedding with no person row (data inconsistency) —
                 // never crash; fall back to unknown so the caller sees a result.
                 return OperationResult.Success(
                     RecognitionResult(
                         snapshotPath = snapshotPath,
                         recognizedPeople = emptyList(),
-                        unknownPeople = listOf(persistUnknown(snapshotPath, query, bestCosine))
+                        unknownPeople = listOf(persistUnknown(snapshotPath, query, match.cosine))
                     )
                 )
 
@@ -130,8 +127,8 @@ class FaceRecognitionEngineImpl @Inject constructor(
                         personId = person.personId,
                         name = person.name,
                         relationship = person.relationship,
-                        confidenceScore = bestCosine,
-                        captureAngle = bestAngle
+                        confidenceScore = match.cosine,
+                        captureAngle = match.captureAngle
                     )
                 ),
                 unknownPeople = emptyList()
@@ -169,39 +166,7 @@ class FaceRecognitionEngineImpl @Inject constructor(
         )
     }
 
-    /**
-     * Cosine similarity between two equal-length vectors, in a single pass
-     * with no intermediate allocations. Returns `null` when either vector is
-     * unusable (wrong length, non-finite value, or zero norm) so corrupt rows
-     * are skipped rather than breaking recognition.
-     */
-    private fun cosineSimilarity(a: FloatArray, b: FloatArray): Float? {
-        if (a.size != b.size) return null
-        var dot = 0.0
-        var normA = 0.0
-        var normB = 0.0
-        for (i in a.indices) {
-            val av = a[i]
-            val bv = b[i]
-            if (!av.isFinite() || !bv.isFinite()) return null
-            dot += av * bv
-            normA += av * av
-            normB += bv * bv
-        }
-        if (normA <= 0.0 || normB <= 0.0) return null
-        return (dot / sqrt(normA * normB)).toFloat()
-    }
-
-    /** A query vector is usable only when finite and non-zero in norm. */
-    private fun FloatArray.isUsable(): Boolean {
-        if (isEmpty()) return false
-        var normSq = 0.0
-        for (value in this) {
-            if (!value.isFinite()) return false
-            normSq += value * value
-        }
-        return normSq > 0.0
-    }
+    private val matcher = EmbeddingMatcher(matchThreshold)
 
     companion object {
         /** Dagger qualifier for the injectable [FaceRecognitionConfig.DEFAULT_MATCH_THRESHOLD]. */

@@ -112,13 +112,6 @@ fun CaptureStep(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(Spacing.SM))
-                SecondaryButton(
-                    text = "Skip",
-                    onClick = {},
-                    enabled = false,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(Spacing.SM))
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.MD)) {
                     SecondaryButton(
                         text = "Back",

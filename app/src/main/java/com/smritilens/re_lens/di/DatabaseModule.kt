@@ -13,7 +13,9 @@ import com.smritilens.re_lens.data.local.dao.PersonDao
 import com.smritilens.re_lens.data.local.dao.QuestionLogDao
 import com.smritilens.re_lens.data.local.dao.ReminderDao
 import com.smritilens.re_lens.data.local.dao.UnknownPersonDao
+import com.smritilens.re_lens.data.local.database.DatabaseEncryptionMigrator
 import com.smritilens.re_lens.data.local.database.MemoryAssistantDatabase
+import com.smritilens.re_lens.data.local.security.DatabaseKeyManager
 import com.smritilens.re_lens.data.repository.FaceCaptureRepositoryImpl
 import com.smritilens.re_lens.data.repository.FaceEmbeddingRepositoryImpl
 import com.smritilens.re_lens.data.repository.MemoryRepositoryImpl
@@ -37,6 +39,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -78,12 +81,33 @@ abstract class DatabaseModule {
 
         @Provides
         @Singleton
-        fun provideDatabase(@ApplicationContext context: Context): MemoryAssistantDatabase =
-            Room.databaseBuilder(
+        fun provideDatabaseKeyManager(@ApplicationContext context: Context): DatabaseKeyManager =
+            DatabaseKeyManager(context)
+
+        @Provides
+        @Singleton
+        fun provideDatabaseEncryptionMigrator(
+            @ApplicationContext context: Context
+        ): DatabaseEncryptionMigrator = DatabaseEncryptionMigrator(context)
+
+        @Provides
+        @Singleton
+        fun provideDatabase(
+            @ApplicationContext context: Context,
+            keyManager: DatabaseKeyManager,
+            encryptionMigrator: DatabaseEncryptionMigrator
+        ): MemoryAssistantDatabase {
+            val passphrase = keyManager.passphraseBytes()
+            encryptionMigrator.runIfNeeded(passphrase)
+            return Room.databaseBuilder(
                 context,
                 MemoryAssistantDatabase::class.java,
                 Constants.DATABASE_NAME
-            ).addMigrations(MIGRATION_1_2).build()
+            )
+                .openHelperFactory(SupportOpenHelperFactory(passphrase))
+                .addMigrations(MIGRATION_1_2)
+                .build()
+        }
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {

@@ -12,18 +12,20 @@ import android.graphics.BitmapFactory
 internal const val CAPTURE_THUMBNAIL_TARGET_SIZE = 256
 
 /**
- * Decodes [filePath] downsampled so its smaller edge is at least [targetSize]
- * pixels. Returns `null` when the file is missing, unreadable, or not a
- * decodable image — the caller renders its placeholder then.
+ * Decodes [bytes] downsampled so its smaller edge is at least [targetSize]
+ * pixels. Returns `null` when the bytes are empty or not a decodable image —
+ * the caller renders its placeholder then. The bytes are expected to already
+ * be decrypted (see `FileStorageManager.readImageBytes`); this function only
+ * performs image decoding.
  */
-internal fun decodeCaptureThumbnail(filePath: String, targetSize: Int): Bitmap? {
+internal fun decodeCaptureThumbnail(bytes: ByteArray, targetSize: Int): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeFile(filePath, bounds)
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
     val sampleSize = thumbnailSampleSize(bounds.outWidth, bounds.outHeight, targetSize)
     val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-    return BitmapFactory.decodeFile(filePath, options)
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
 }
 
 /**

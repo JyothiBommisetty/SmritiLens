@@ -117,6 +117,15 @@ class RecognitionViewModel @Inject constructor(
 
     private fun runRecognition(file: File) {
         viewModelScope.launch {
+            // The camera has just written a plaintext JPEG; secure it at rest
+            // before the recognition pipeline reads it. Fail-closed: an
+            // unencrypted snapshot is never kept.
+            if (!fileStorageManager.secureImage(file)) {
+                fileStorageManager.delete(file)
+                _isRecognizing.value = false
+                _uiState.value = RecognitionUiState.Failed("Could not secure the capture.")
+                return@launch
+            }
             val result = faceRecognitionEngine.recognize(file.absolutePath)
             _isRecognizing.value = false
             val persistedAsUnknown = result is OperationResult.Success &&

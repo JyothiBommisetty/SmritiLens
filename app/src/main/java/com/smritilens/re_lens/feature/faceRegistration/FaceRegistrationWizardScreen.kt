@@ -39,6 +39,7 @@ fun FaceRegistrationWizardScreen(
             personName = state.personName,
             previewItems = state.previewItems,
             progress = state.progress,
+            thumbnailBytesLoader = viewModel::readPreviewImageBytes,
             onRetake = viewModel::onRetake,
             onFinish = onFinish,
             onCancel = onBack

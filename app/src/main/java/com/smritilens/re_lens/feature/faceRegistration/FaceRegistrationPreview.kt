@@ -47,6 +47,7 @@ fun FaceRegistrationPreview(
     personName: String,
     previewItems: List<CapturePreviewItem>,
     progress: CaptureProgress,
+    thumbnailBytesLoader: (String) -> ByteArray?,
     onRetake: () -> Unit,
     onFinish: () -> Unit,
     onCancel: () -> Unit
@@ -68,7 +69,11 @@ fun FaceRegistrationPreview(
                 )
 
                 previewItems.forEach { item ->
-                    PreviewThumbnail(step = item.step, imagePath = item.imagePath)
+                    PreviewThumbnail(
+                        step = item.step,
+                        imagePath = item.imagePath,
+                        thumbnailBytesLoader = thumbnailBytesLoader
+                    )
                 }
             }
 
@@ -99,10 +104,15 @@ fun FaceRegistrationPreview(
 }
 
 @Composable
-private fun PreviewThumbnail(step: FaceCaptureStep, imagePath: String?) {
+private fun PreviewThumbnail(
+    step: FaceCaptureStep,
+    imagePath: String?,
+    thumbnailBytesLoader: (String) -> ByteArray?
+) {
     val colors = MaterialTheme.colorScheme
-    val bitmap = remember(imagePath) {
-        imagePath?.let { decodeCaptureThumbnail(it, CAPTURE_THUMBNAIL_TARGET_SIZE) }
+    val bitmap = remember(imagePath, thumbnailBytesLoader) {
+        imagePath?.let { thumbnailBytesLoader(it) }
+            ?.let { decodeCaptureThumbnail(it, CAPTURE_THUMBNAIL_TARGET_SIZE) }
     }
     DisposableEffect(bitmap) {
         onDispose { bitmap?.recycle() }

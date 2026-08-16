@@ -8,6 +8,7 @@ import com.smritilens.re_lens.core.storage.FileStorageManager
 import com.smritilens.re_lens.domain.repository.FaceCaptureRepository
 import com.smritilens.re_lens.domain.repository.FaceEmbeddingRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -138,6 +139,15 @@ class FaceRegistrationViewModel @Inject constructor(
             completedCount = 0
         )
     }
+
+    /**
+     * Reads the decrypted bytes of a persisted capture image for the preview
+     * tiles. Legacy plaintext files and encrypted files are both handled by
+     * [FileStorageManager.readImageBytes]; returns `null` when the image
+     * cannot be read so the tile can render its placeholder.
+     */
+    fun readPreviewImageBytes(imagePath: String): ByteArray? =
+        fileStorageManager.readImageBytes(File(imagePath))
 
     private fun resumeToFirstUncaptured(completed: Set<CaptureAngle>) {
         if (resumeApplied) return

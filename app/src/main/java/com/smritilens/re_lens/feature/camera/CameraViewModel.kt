@@ -196,6 +196,15 @@ class CameraViewModel @Inject constructor(
         onError: (Throwable) -> Unit
     ) {
         viewModelScope.launch {
+            // The camera has just written a plaintext JPEG; secure it at rest
+            // before anything reads or persists it. Fail-closed: an unencrypted
+            // image is never kept or referenced.
+            if (!fileStorageManager.secureImage(file)) {
+                fileStorageManager.delete(file)
+                _isCapturing.value = false
+                _errorMessage.value = UNABLE_TO_SAVE_MESSAGE
+                return@launch
+            }
             when (val result = faceEmbeddingEngine.generateEmbedding(file.absolutePath)) {
                 is OperationResult.Success -> {
                     try {

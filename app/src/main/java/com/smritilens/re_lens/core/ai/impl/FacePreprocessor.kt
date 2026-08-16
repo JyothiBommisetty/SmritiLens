@@ -2,6 +2,7 @@ package com.smritilens.re_lens.core.ai.impl
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import com.smritilens.re_lens.core.storage.FileStorageManager
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -16,9 +17,16 @@ import javax.inject.Singleton
  * The face region is not yet cropped here — the snapshot is center-cropped
  * to a square and scaled. Face cropping/localization is a recognition-stage
  * concern and intentionally kept out of the embedding pipeline for now.
+ *
+ * Snapshot bytes are read through [FileStorageManager], which decrypts
+ * at-rest-encrypted capture/recognition images and transparently returns
+ * legacy plaintext files, so the embedding pipeline needs no knowledge of the
+ * file format used on disk.
  */
 @Singleton
-class FacePreprocessor @Inject constructor() {
+class FacePreprocessor @Inject constructor(
+    private val fileStorageManager: FileStorageManager
+) {
 
     private val inputSize: Int = FaceModelLoader.INPUT_SIZE
 
@@ -38,9 +46,8 @@ class FacePreprocessor @Inject constructor() {
     }
 
     private fun decode(snapshotPath: String): Bitmap? {
-        val file = File(snapshotPath)
-        if (!file.exists() || !file.isFile) return null
-        return BitmapFactory.decodeFile(file.absolutePath)
+        val bytes = fileStorageManager.readImageBytes(File(snapshotPath)) ?: return null
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
     }
 
     /** Center-crops [bitmap] to the largest centered square. */

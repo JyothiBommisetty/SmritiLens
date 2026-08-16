@@ -57,4 +57,27 @@ interface FileStorageManager {
 
     /** Deletes [file] if it exists. Returns `false` when the delete fails. */
     fun delete(file: File): Boolean
+
+    /**
+     * Encrypts the just-captured image at [file] in place so it is protected
+     * at rest. The path does not change, so previously-persisted rows keep
+     * pointing at the file. Returns `true` when the file is encrypted
+     * afterwards (an already-encrypted file is left untouched). Returns
+     * `false` when [file] is missing or encryption fails — the original bytes
+     * are preserved as-is, and the caller must treat the write as failed.
+     *
+     * Callers never need to know encryption details; they only call this once
+     * the camera has written the plaintext JPEG to the destination returned by
+     * [createCaptureImage] / [createRecognitionImage].
+     */
+    fun secureImage(file: File): Boolean
+
+    /**
+     * Returns the decodable image bytes for [file], or `null` when the file is
+     * missing, not a regular file, or unreadable. Files secured by this
+     * manager are decrypted transparently; legacy plaintext images created by
+     * earlier versions are returned verbatim so no existing image becomes
+     * inaccessible.
+     */
+    fun readImageBytes(file: File): ByteArray?
 }

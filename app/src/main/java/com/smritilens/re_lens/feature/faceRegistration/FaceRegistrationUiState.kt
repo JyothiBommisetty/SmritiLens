@@ -12,7 +12,15 @@ sealed interface FaceRegistrationUiState {
 
     data class Preview(
         val personName: String,
-        val capturedSteps: List<FaceCaptureStep>,
+        val previewItems: List<CapturePreviewItem>,
         val progress: CaptureProgress
     ) : FaceRegistrationUiState
 }
+
+/** One reviewable capture in the wizard preview: the angle and its persisted
+ *  image path (`null` when the file is unavailable — the tile then falls back
+ *  to the placeholder). */
+data class CapturePreviewItem(
+    val step: FaceCaptureStep,
+    val imagePath: String?
+)

@@ -40,6 +40,9 @@ class FaceRegistrationViewModel @Inject constructor(
     private val _completedAngles = MutableStateFlow<Set<CaptureAngle>>(emptySet())
     val completedAngles: StateFlow<Set<CaptureAngle>> = _completedAngles.asStateFlow()
 
+    /** CaptureAngle -> persisted image path, kept live from the captures table. */
+    private val _capturePaths = MutableStateFlow<Map<CaptureAngle, String>>(emptyMap())
+
     private var resumeApplied = false
 
     private val _uiState = MutableStateFlow<FaceRegistrationUiState>(
@@ -55,6 +58,12 @@ class FaceRegistrationViewModel @Inject constructor(
                 resumeToFirstUncaptured(completed)
             }
             .launchIn(viewModelScope)
+
+        faceCaptureRepository.observeByPersonId(personId)
+            .onEach { captures ->
+                _capturePaths.value = captures.associate { it.captureAngle to it.imagePath }
+            }
+            .launchIn(viewModelScope)
     }
 
     fun onNext() {
@@ -68,7 +77,12 @@ class FaceRegistrationViewModel @Inject constructor(
             if (state.stepNumber >= state.totalSteps) {
                 FaceRegistrationUiState.Preview(
                     personName = state.personName,
-                    capturedSteps = FaceCaptureStep.ALL,
+                    previewItems = FaceCaptureStep.ALL.map { step ->
+                        CapturePreviewItem(
+                            step = step,
+                            imagePath = _capturePaths.value[step.toAngle()]
+                        )
+                    },
                     progress = CaptureProgress(
                         completedSteps = completedCount,
                         totalSteps = state.totalSteps

@@ -1,6 +1,7 @@
 package com.smritilens.re_lens.feature.faceRegistration
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,8 +22,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.smritilens.re_lens.core.ui.components.AppScaffold
@@ -40,7 +45,7 @@ import com.smritilens.re_lens.core.ui.theme.statusLabel
 @Composable
 fun FaceRegistrationPreview(
     personName: String,
-    capturedSteps: List<FaceCaptureStep>,
+    previewItems: List<CapturePreviewItem>,
     progress: CaptureProgress,
     onRetake: () -> Unit,
     onFinish: () -> Unit,
@@ -62,8 +67,8 @@ fun FaceRegistrationPreview(
                     subtitle = "Review the captured faces for $personName."
                 )
 
-                capturedSteps.forEach { step ->
-                    PreviewThumbnail(step = step)
+                previewItems.forEach { item ->
+                    PreviewThumbnail(step = item.step, imagePath = item.imagePath)
                 }
             }
 
@@ -94,8 +99,14 @@ fun FaceRegistrationPreview(
 }
 
 @Composable
-private fun PreviewThumbnail(step: FaceCaptureStep) {
+private fun PreviewThumbnail(step: FaceCaptureStep, imagePath: String?) {
     val colors = MaterialTheme.colorScheme
+    val bitmap = remember(imagePath) {
+        imagePath?.let { decodeCaptureThumbnail(it, CAPTURE_THUMBNAIL_TARGET_SIZE) }
+    }
+    DisposableEffect(bitmap) {
+        onDispose { bitmap?.recycle() }
+    }
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(CornerRadius.Large),
@@ -116,12 +127,21 @@ private fun PreviewThumbnail(step: FaceCaptureStep) {
                 contentColor = colors.onSurfaceVariant,
                 border = BorderStroke(width = 1.dp, color = colors.outlineVariant)
             ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Text(
-                        text = "Image",
-                        style = MaterialTheme.typography.cardBody(),
-                        textAlign = TextAlign.Center
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = "Captured ${step.displayName} face",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
                     )
+                } else {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Text(
+                            text = "Image",
+                            style = MaterialTheme.typography.cardBody(),
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
             Spacer(modifier = Modifier.width(Spacing.MD))

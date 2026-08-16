@@ -37,7 +37,7 @@ fun FaceRegistrationWizardScreen(
 
         is FaceRegistrationUiState.Preview -> FaceRegistrationPreview(
             personName = state.personName,
-            capturedSteps = state.capturedSteps,
+            previewItems = state.previewItems,
             progress = state.progress,
             onRetake = viewModel::onRetake,
             onFinish = onFinish,

@@ -5,10 +5,10 @@ import java.time.LocalDate
 /**
  * Extracts a deterministic reminder draft from a conversation transcript.
  *
- * The real, domain-driven reminder engine that shadows the legacy
- * contract-only `core/ai/contracts/ReminderEngine` — the same pattern the real
+ * The real, domain-driven reminder engine. The legacy contract-only shells
+ * under `core/ai/contracts` were removed (Task 6.5); the real
  * `core/memory/SummarizationEngine` and `core/memory/search/MemorySearchEngine`
- * use to shadow their legacy `core/ai/contracts` shells.
+ * are the only engines of their kind.
  *
  * Determinism: the same [transcript] and [anchorDate] always yield the same
  * result. No model, no LLM, no clock and no persistence are involved; callers

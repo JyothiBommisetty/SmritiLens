@@ -26,10 +26,9 @@ UI (future) ──► MemorySearchEngine (core/memory/search)
   `core/memory/search/`. The impl depends only on the `MemoryRepository`
   interface — it **never touches `MemoryDao` or Room directly** and **never
   modifies memories** (read-only).
-- The pre-existing `core/ai/contracts/MemorySearchEngine` contract is
-  untouched and remains contract-only; this new engine is the domain-driven
-  implementation (same split pattern already used for summarization and
-  keyword extraction).
+- The legacy `core/ai/contracts/MemorySearchEngine` contract was removed in
+  Task 6.5; this engine is the single, domain-driven implementation (same
+  split pattern already used for summarization and keyword extraction).
 - It is DI-bound in `di/MemoryModule` (`@Binds`, `@Singleton`).
 
 ## Query model

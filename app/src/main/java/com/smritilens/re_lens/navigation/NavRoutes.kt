@@ -6,7 +6,10 @@ import kotlinx.serialization.Serializable
 data object SplashRoute
 
 @Serializable
-data object OnboardingRoute
+data class OnboardingRoute(
+    /** True when reached from Splash on first launch; false for the manual entry from Home. */
+    val fromSplash: Boolean = false
+)
 
 @Serializable
 data object HomeRoute

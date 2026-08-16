@@ -38,14 +38,29 @@ fun AppNavHost(
                     popUpTo<SplashRoute> { inclusive = true }
                     launchSingleTop = true
                 }
+            },
+            onNavigateToOnboarding = {
+                navController.navigate(OnboardingRoute(fromSplash = true)) {
+                    popUpTo<SplashRoute> { inclusive = true }
+                    launchSingleTop = true
+                }
             }
         )
         onboardingDestination(
             onBack = { navController.popBackStack() },
-            onGetStarted = { navController.popBackStack() }
+            onGetStarted = { fromSplash ->
+                if (fromSplash) {
+                    navController.navigate(HomeRoute) {
+                        popUpTo<OnboardingRoute> { inclusive = true }
+                        launchSingleTop = true
+                    }
+                } else {
+                    navController.popBackStack()
+                }
+            }
         )
         homeDestination(
-            onNavigateToOnboarding = { navController.navigate(OnboardingRoute) },
+            onNavigateToOnboarding = { navController.navigate(OnboardingRoute()) },
             onNavigateToPeople = { navController.navigate(PeopleRoute) },
             onNavigateToRecognition = { navController.navigate(RecognitionRoute) },
             onNavigateToConversation = { navController.navigate(ConversationRoute()) },

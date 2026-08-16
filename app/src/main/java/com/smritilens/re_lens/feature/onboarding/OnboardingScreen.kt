@@ -67,7 +67,10 @@ fun OnboardingScreen(
             Spacer(modifier = Modifier.height(Spacing.SM))
             PrimaryButton(
                 text = "Get started",
-                onClick = onGetStarted,
+                onClick = {
+                    viewModel.complete()
+                    onGetStarted()
+                },
                 modifier = Modifier.fillMaxWidth()
             )
             SecondaryButton(

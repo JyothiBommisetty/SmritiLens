@@ -11,13 +11,16 @@ import com.smritilens.re_lens.core.ui.components.AppScaffold
 @Composable
 fun SplashScreen(
     viewModel: SplashViewModel = hiltViewModel(),
-    onNavigateToHome: () -> Unit
+    onNavigateToHome: () -> Unit,
+    onNavigateToOnboarding: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
     LaunchedEffect(uiState) {
-        if (uiState == SplashUiState.NavigateToHome) {
-            onNavigateToHome()
+        when (uiState) {
+            SplashUiState.NavigateToHome -> onNavigateToHome()
+            SplashUiState.NavigateToOnboarding -> onNavigateToOnboarding()
+            SplashUiState.Ready -> Unit
         }
     }
 

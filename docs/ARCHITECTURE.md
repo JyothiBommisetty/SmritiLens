@@ -323,7 +323,7 @@ yet.
 | Sync snapshot | `SyncSnapshot` (reads all repositories in a single consistent snapshot) |
 | Sync transport | `SyncTransport` contract + `NoSyncTransportProvider` stub |
 | Pairing storage | `PairConfigEntity` (`pair_configs`) + DAO/repo implemented, **unconsumed** |
-| Caregiver approval | `CaregiverStatus` enum on `PersonEntity` (UNREVIEWED/APPROVED/REJECTED) + `UnknownPersonEntity` |
+| Caregiver approval | `PersonEntity.isApprovedByCaregiver: Boolean` (APPROVED/UNREVIEWED only; REJECTED deferred to Phase 8); `CaregiverStatus` enum on `UnknownPersonEntity` (UNREVIEWED/APPROVED/REJECTED) |
 | Settings screen | Real UI — shows sync status, cache age, data counts; sync button present but no transport |
 | Network deps | None |
 

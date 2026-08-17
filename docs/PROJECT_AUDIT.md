@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `c137aea` (Task 7.2 — Recognition Score Persistence). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `<pending-feature-hash>` (Task 7.3 — Defer Person Rejected Status to Phase 8). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` (609 tests, 0 failures, 0 errors), `compileDebugAndroidTestKotlin` and `lintDebug` (0 errors, version-update notices only) all pass.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -270,11 +270,17 @@ write sides (Home reads; conversation flow writes).
   - No DB-level privacy: embeddings, memories, and summaries stored
     **plaintext** inside a **backup-enabled** app with **empty backup rules**
     (no exclusions).
-  - `PersonEntity.highestConfidenceScore` is never written by any code; the
-    recognition engine does not update it on match.
+  - ~~`PersonEntity.highestConfidenceScore` is never written by any code; the
+    recognition engine does not update it on match.~~ **Resolved** (Task 7.2):
+    `FaceRecognitionEngineImpl.updateHighestConfidenceIfNeeded()` now persists
+    the score on match, best-effort.
   - `isApprovedByCaregiver` is a Boolean; `PersonMappers.caregiverStatus()`
     maps it to APPROVED/UNREVIEWED only — **REJECTED is unreachable** from the
-    schema.
+    schema. **Deferred to Phase 8** (Task 7.3): the current Boolean model
+    intentionally represents a binary approval workflow; no confirmed product
+    requirement or existing user flow requires a third REJECTED state for
+    `PersonEntity`. Schema migration deferred until a concrete caregiver
+    rejection flow is specified.
   - `ReminderEntity` has a single `reminderTime`; no `scheduledAt` vs
     `reminderTime` distinction, no `updatedAt`.
 
@@ -788,6 +794,7 @@ dragged down by 2 remaining stub screens and orphaned image file lifecycle.
 ## Appendix: git history (evidence of progress)
 
 ```
+<pending-feature-hash> Task 7.3: Defer Person Rejected Status to Phase 8 (documentation only)
 c137aea Task 7.2: Recognition Score Persistence
 0d94770 Task 6.10: Pure EmbeddingMatcher with Equivalence Tests
 5df3eb1 Task 6.9: Caregiver Sync Domain (No Fake Sync)
@@ -859,8 +866,8 @@ ec62282 Documentation: Project audit with current-state assessment
 ...
 ```
 
-> Audit methodology note: this audit was regenerated against the Task 7.2
-> feature commit (`c137aea`) and re-verified with
+> Audit methodology note: this audit was regenerated against the Task 7.3
+> deferral commit and re-verified with
 > `.\gradlew.bat :app:assembleDebug`,
 > `:app:testDebugUnitTest`, `:app:compileDebugAndroidTestKotlin`, and
 > `:app:lintDebug` (all `BUILD SUCCESSFUL`; 609 unit tests pass, 0 failures;

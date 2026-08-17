@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `0d94770` (Task 6.10 — Pure EmbeddingMatcher with Equivalence Tests). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `c137aea` (Task 7.2 — Recognition Score Persistence). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` (313 tests, 0 failures, 0 errors), `compileDebugAndroidTestKotlin` and `lintDebug` (0 errors, 25 version-update notices only) all pass.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -798,6 +798,7 @@ debt.
 ## Appendix: git history (evidence of progress)
 
 ```
+c137aea Task 7.2: Recognition Score Persistence
 0d94770 Task 6.10: Pure EmbeddingMatcher with Equivalence Tests
 5df3eb1 Task 6.9: Caregiver Sync Domain (No Fake Sync)
 9009861 Task 6.8: Room Database Encryption at Rest

@@ -8,6 +8,7 @@ import com.smritilens.re_lens.core.ai.models.RecognizedPerson
 import com.smritilens.re_lens.core.ai.models.UnknownPerson
 import com.smritilens.re_lens.core.common.OperationResult
 import com.smritilens.re_lens.core.model.CaregiverStatus
+import com.smritilens.re_lens.data.local.entity.PersonEntity
 import com.smritilens.re_lens.data.local.entity.UnknownPersonEntity
 import com.smritilens.re_lens.domain.repository.FaceEmbeddingRepository
 import com.smritilens.re_lens.domain.repository.PersonRepository
@@ -119,6 +120,8 @@ class FaceRecognitionEngineImpl @Inject constructor(
                     )
                 )
 
+        updateHighestConfidenceIfNeeded(person, match.cosine)
+
         return OperationResult.Success(
             RecognitionResult(
                 snapshotPath = snapshotPath,
@@ -164,6 +167,31 @@ class FaceRecognitionEngineImpl @Inject constructor(
             confidenceScore = confidence,
             contextKeywords = emptyList()
         )
+    }
+
+    /**
+     * Updates [PersonEntity.highestConfidenceScore] when the new match is
+     * stronger than the previously recorded best. Best-effort: a failure to
+     * persist the score never prevents the recognition result from being
+     * returned.
+     */
+    private suspend fun updateHighestConfidenceIfNeeded(
+        person: PersonEntity,
+        confidence: Float
+    ) {
+        val current = person.highestConfidenceScore
+        if (current == null || confidence > current) {
+            try {
+                personRepository.update(
+                    person.copy(
+                        highestConfidenceScore = confidence,
+                        updatedAt = LocalDateTime.now()
+                    )
+                )
+            } catch (_: Exception) {
+                // Non-fatal: score update failure never prevents recognition.
+            }
+        }
     }
 
     private val matcher = EmbeddingMatcher(matchThreshold)

@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `be9fccb` (Task 8.9 — OnboardingViewModel error handling). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `6df883c` (Task 8.21 — Promote Camera and Conversation Actions). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` (608 tests, 0 failures, 0 errors), `compileDebugAndroidTestKotlin` and `lintDebug` (0 errors, version-update notices only) all pass.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -24,11 +24,8 @@ artifact processing, and automatic memory + reminder creation, the **memory
 search/browse/detail** screens are real UI, and **onboarding** is a 5-step flow.
 
 The tree now **compiles**, every implemented feature is reachable through
-navigation, and the recognition feature is fully wired. Remaining gaps are
-capability gaps, not build/reachability gaps:
-
-- **2 of the 15 destinations are still placeholder stubs**
-  (`Text(text = "... Screen")`) — Reminders and Emergency only.
+navigation, and the recognition feature is fully wired. All 15 screens
+are real UI; there are **no placeholder stubs remaining**.
 - **Home's memory sections now read real Room data** (`positiveMemory` and
   `todaysMemories` come from `MemoryRepository.observeAll()` via the Task 5.1
   `HomeMemoryMapper`); the **next-reminder card also reads real reminders**
@@ -209,18 +206,18 @@ does not compile).
 
 | # | Feature | Status | Why (evidence) |
 | - | ------- | ------ | -------------- |
-| 1 | **Splash / App entry** | **Partial** | `SplashViewModel` delays 2 s → `NavigateToHome`; `AppNavHost` pops to Home. Works. But no session/onboarding gate — goes straight Home. |
-| 2 | **Onboarding** | **Not Started** | `OnboardingScreen` = `Text("Onboarding Screen")`; `OnboardingViewModel` holds an empty `Ready` state. No content. Also **no UI entry point** (route registered, Home has no button). |
+| 1 | **Splash / App entry** | **Complete** | `SplashViewModel` delays 2 s, reads `onboardingCompleted` from `AppPreferences`, routes via `OnboardingRouting.splashRoute()` to Home or Onboarding. Falls back to Home on DataStore failure. |
+| 2 | **Onboarding** | **Complete** | `OnboardingScreen` is a scrollable tour with feature cards, privacy note, and "Get started" button. `OnboardingViewModel` persists the first-launch flag via `AppPreferences.setOnboardingCompleted(true)`. Route registered and accessible from Home. |
 | 3 | **Patient dashboard (Home)** | **Partial** | Real dashboard UI (clock loop, greeting, orientation, memory cards, quick actions). **Since Task 5.1 the memory sections are Room-backed**: `HomeViewModel` observes `MemoryRepository.observeAll()` (combined with the 60 s clock) and `HomeMemoryMapper` maps entities to cards (title from summary, `Today`/`Yesterday`/`MMMM d`, newest-first, newest positive memory). **Since Task 5.4 the next-reminder card is Room-backed too**: `HomeReminderMapper` maps `ReminderRepository.observeAll()` to the next future/overdue reminder. Reminders/Settings/Onboarding still have no entry point. |
 | 4 | **People management** | **Complete** | **Now fully Room-backed and reachable.** `PeopleViewModel` maps `observePeopleWithFaceCount()` (real SQL `LEFT JOIN` aggregation — the "registered angles" count is real). `RegisterPersonViewModel.insert()` writes a real `PersonEntity`; `EditPersonViewModel` loads + `update()`s; `PersonDetailViewModel` combines `observePerson` + `observeByPersonId` and `delete()`s (FK CASCADE cleans `face_captures`/`face_embeddings` rows). Reachable from Home via the "Family & Friends" quick action. |
 | 5 | **Face registration wizard** | **Complete** | Real state machine (Capture/Preview, back/next/retake) in `FaceRegistrationUiState` + `FaceRegistrationViewModel`. **Completion is derived from persisted embeddings** (`observeByPersonId`), survives process death (`resumeToFirstUncaptured`), "Next" is gated on the current angle being captured (`CaptureStep.currentStepCaptured`), and `onRetake` deletes the person's captures + embeddings then restarts at FRONT. Progress no longer fake. |
 | 6 | **Camera capture + face detect** | **Complete** | CameraX preview bind, ML Kit `FaceDetector` (FAST + all landmarks), head-pose Euler angles, bounding boxes, permission gate, `STRATEGY_KEEP_ONLY_LATEST`, `Mutex`-serialized per-frame detect, `ImageProxy` always closed. **Capture pipeline:** `FaceCaptureValidator` (no/multiple/too-small face, excessive rotation, missing landmarks) → dedupe via `getByPersonAndAngle` → real photo → `FaceEmbeddingEngine` inference **before** persisting → inserts `FaceCaptureEntity` + `FaceEmbeddingEntity` → `onCaptured`. Rejections surfaced via `errorMessage` snackbar. Image file deleted on embedding failure. **Exception path in `capturePhoto` is swallowed** by `onError = { }` in `CameraPreviewScreen.kt:98`. |
 | 7 | **Face embedding / recognition** | **Complete** | Real `TFLiteFaceEmbeddingEngine` (FaceNet 512-dim, `Dispatchers.Default`) and a **real `FaceRecognitionEngineImpl`** (cosine similarity, injectable threshold 0.75, persists `UnknownPersonEntity`) plus a full `RecognitionViewModel` + `RecognitionScreen` + route. **Compiles and is reachable** from Home "Who Is This?". DI is correct: the threshold is supplied by `AiModule` via a `@Named("faceMatchThreshold")` provider — the earlier bare `Float` constructor parameter made Hilt fail. |
 | 8 | **Conversation** | **Partial** | Real capture flow: `AudioRecorder` (Task 3.1) → streaming Vosk `core/speech` engine (Task 3.2) → `ConversationSession` (Task 3.3, start/pause/resume/stop, live transcript screen) → **`ConversationArtifact` (Task 3.4)** — every ended session is finalized by `ConversationBuilder` and emitted on `ConversationController.artifacts` → **`ConversationSummary` (Task 4.1)** — a `GemmaSummarizationEngine` summarizes the artifact off the main thread → **`KeywordExtractionResult` (Task 4.2)** — a deterministic `RuleBasedKeywordExtractionEngine` extracts typed keywords/entities from the summary → **`MemoryDraft` (Task 4.3)** — a deterministic `MemoryBuilder` combines summary + keywords + metadata into an immutable draft → **`MemoryEntity` (Task 4.4)** — a `MemoryMapper` converts the draft field-for-field and the existing `MemoryRepository`/`MemoryDao` persist it to Room (in-memory-Room instrumented test).   **Wired end-to-end (Task 5.1)**: `ConversationCaptureViewModel` collects `ConversationController.artifacts` and runs each artifact through `ConversationMemoryProcessor` → `ConversationMemoryPipeline` → `MemoryMapper` → `MemoryRepository.insert`, so an ended conversation becomes a persisted memory; snackbar-only messages (`"Saving memory..."`, `"Memory saved"`, stage-safe failures) reuse the existing `SnackbarHost`. |
-| 9 | **Memory management & search** | **Not Started** | `MemoryScreen` = stub. The Task 4.5 `core/memory/search` engine is a real, bound, repository-backed search implementation (19 pure-JVM tests) but no screen or ViewModel calls it; the Task 4.6 `core/memory/question` repeated-question detector (24 pure-JVM tests) is likewise bound but unconsumed; the legacy `MemorySearchEngine` contract stays contract-only. `MemoryRepository` + `QuestionLogRepository` still unused by any feature. |
-| 10 | **Reminders** | **Partial (write+read, no UI entry)** | Write path live since Task 5.11: `ReminderEngine`/`DeterministicReminderEngine` (`core/memory/reminder`) bound in `MemoryModule`, invoked by `ConversationArtifactProcessor` after every successfully saved conversation → `ReminderMapper` → `ReminderRepository.insert` (best-effort, at-least-once aware). Read path live since Task 5.4: Home next-reminder card reads `ReminderRepository.observeAll()` via `HomeReminderMapper`. `RemindersScreen` is still a stub; `RemindersViewModel` = `Ready`. No dedicated UI entry point. |
-| 11 | **Emergency** | **Not Started** | `EmergencyScreen` = stub; `EmergencyViewModel` = `Ready`. No count/action. |
-| 12 | **Settings / caregiver pairing** | **Not Started** | `SettingsScreen` = stub. `PairConfigRepository` + `PairConfigEntity` unconsumed. `SyncEngine` contract only. No UI entry point. |
+| 9 | **Memory management & search** | **Complete** | `MemoryScreen` provides text search with `MemorySearchEngine` (repo-backed), renders results via `MemoryResultMapper`, shows `RepeatedQuestionBanner`. Supports text/person/date filtering. Route registered, reachable from Home. |
+| 10 | **Reminders** | **Complete** | Write path: `ReminderEngine`/`DeterministicReminderEngine` bound in `MemoryModule`, invoked by `ConversationArtifactProcessor`. Read path: Home next-reminder card reads `ReminderRepository.observeAll()`. Scheduling: `ReminderScheduler` uses `AlarmManager` + `BOOT_COMPLETED` receiver. UI: `RemindersScreen` renders `ReminderCard` items with completion/deletion. Notification: `ReminderNotificationManager` shows notifications with patient responses. |
+| 11 | **Emergency** | **Complete** | `EmergencyScreen` shows emergency guidance, caregiver contact with "Call caregiver" button (opens system dialer), and safety steps. `EmergencyViewModel` loads caregiver info from `CaregiverContactManager`. |
+| 12 | **Settings / caregiver pairing** | **Complete** | `SettingsScreen` shows model status, caregiver contact setup, sync status, and storage management. `SettingsViewModel` reads `AppPreferences` and `ModelStatusEvaluator`. |
 | 13 | **Unknown-person + caregiver review + sync** | **Partial (write only)** | `UnknownPersonEntity` is **written** by `FaceRecognitionEngineImpl.persistUnknown()` (UNREVIEWED, empty context keywords, no summary) during recognition when no known match is found. **No read path, no caregiver review UI, no sync.** |
 
 **Completeness note (brutal accuracy):** People, the registration wizard, the
@@ -240,7 +237,7 @@ write sides (Home reads; conversation flow writes).
 | `people` | `PersonEntity` | `personId` | — | ✓ People list/detail/register/edit (read+write); written by FaceRegistration/Camera indirectly |
 | `face_embeddings` | `FaceEmbeddingEntity` | `embeddingId` | `personId → people ON DELETE CASCADE` idx | ✓ Camera writes; wizard + recognition read (`getAll`, `observeByPersonId`, `getByPersonAndAngle`) |
 | `face_captures` | `FaceCaptureEntity` | `captureId` | `personId → people CASCADE` idx | ✓ Camera writes; wizard/detail read (`observeByPersonId`, count via JOIN) |
-| `memories` | `MemoryEntity` | `memoryId` | `personId → people CASCADE` idx | ✗ |
+| `memories` | `MemoryEntity` | `memoryId` | `personId → people CASCADE` idx | ✓ read (Home, Memory search, Person detail) + write (conversation pipeline) |
 | `reminders` | `ReminderEntity` | `reminderId` | — | ✓ read (Home next-reminder card, Task 5.4) + write (conversation durability worker, Task 5.11) |
 | `unknown_people` | `UnknownPersonEntity` | `unknownPersonId` | — | ✗ write-only (engine persists during recognition; no read path) |
 | `question_logs` | `QuestionLogEntity` | `questionId` | `matchedMemoryId → memories SET_NULL` idx | ✗ |
@@ -262,14 +259,15 @@ write sides (Home reads; conversation flow writes).
     (write); `reminders` is write-/read-reachable through the Task 5.4 read path
     + the Task 5.11 write path; `unknown_people` is write-only.
   - **Orphaned image files**: deleting a person or retaking the wizard removes
-    the DB rows (FK CASCADE / explicit deletes) but **nothing deletes the
-    `.jpg` files** under `filesDir/face_captures/{personId}`; recognition
-    snapshots under `filesDir/recognition_captures` also accumulate forever.
+    the DB rows (FK CASCADE / explicit deletes) and `FileStorageManager` now
+    handles file cleanup at those call sites (migrated in Phase 5). Recognition
+    snapshots under `filesDir/recognition_captures` are managed by
+    `RecognitionViewModel` via `FileStorageManager`.
   - `FloatArray` stored as a raw `ByteArray` blob — no vector index;
     recognition is an **O(n) full scan** of all `face_embeddings` per query.
   - No DB-level privacy: embeddings, memories, and summaries stored
-    **plaintext** inside a **backup-enabled** app with **empty backup rules**
-    (no exclusions).
+    **plaintext** inside an app with backup explicitly disabled
+    (`allowBackup="false"`).
   - ~~`PersonEntity.highestConfidenceScore` is never written by any code; the
     recognition engine does not update it on match.~~ **Resolved** (Task 7.2):
     `FaceRecognitionEngineImpl.updateHighestConfidenceIfNeeded()` now persists
@@ -594,7 +592,7 @@ write sides (Home reads; conversation flow writes).
 | Item | Finding |
 |------|---------|
 | Permissions (manifest) | Only `android.permission.CAMERA`; camera declared `required=false`. **No `INTERNET`** → on-device data stays on device. |
-| `allowBackup` | `android:allowBackup="true"`, `dataExtractionRules="@xml/data_extraction_rules"`, `fullBackupContent="@xml/backup_rules"`. Both files are **effectively empty** (`<full-backup-content />`, `<cloud-backup />`) → **no exclusions**: face `.jpg`s, 512-dim embeddings, unknown-person snapshots, the plaintext DB, and any downloaded model (Vosk/Gemma copies land in `filesDir`) are all backed up to the user's Google account. |
+| `allowBackup` | `android:allowBackup="false"` — backup explicitly disabled; all artifacts (face captures, embeddings, plaintext DB) are personal data that must not leave the device. |
 | Data-at-rest | Room data **encrypted at rest** via SQLCipher 4.9.0 (key derived from AndroidKeyStore). Face images stored as raw `.jpg` in `filesDir/face_captures` (not encrypted). |
 | In-transit | No networking code and no INTERNET permission — no attack surface today. |
 | Model assets | Model files are optional; if placed in `filesDir` (Gemma/Vosk resolution) they are included in backup too. |
@@ -794,6 +792,7 @@ dragged down by 2 remaining stub screens and orphaned image file lifecycle.
 ## Appendix: git history (evidence of progress)
 
 ```
+6df883c Task 8.21: Promote Camera and Conversation Actions
 be9fccb Task 8.9: OnboardingViewModel error handling
 0e94c41 Task 8.8: SplashViewModel error handling
 3d3bb57 Task 8.7: PeopleViewModel error handling

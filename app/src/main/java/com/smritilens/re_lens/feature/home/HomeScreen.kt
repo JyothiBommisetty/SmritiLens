@@ -48,6 +48,13 @@ fun HomeScreen(
             LoadingIndicator(label = "Loading")
         }
 
+        is HomeUiState.Error -> AppScaffold(title = "Home") {
+            EmptyState(
+                title = "Something went wrong",
+                description = state.message
+            )
+        }
+
         is HomeUiState.Dashboard -> DashboardScreen(
             state = state,
             onNavigateToOnboarding = onNavigateToOnboarding,

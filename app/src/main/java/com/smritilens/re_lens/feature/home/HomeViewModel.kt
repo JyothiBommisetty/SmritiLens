@@ -43,14 +43,19 @@ class HomeViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            combine(
-                memoryRepository.observeAll(),
-                reminderRepository.observeAll(),
-                clockTicker()
-            ) { memories, reminders, _ -> memories to reminders }
-                .collect { (memories, reminders) ->
-                    _uiState.value = buildDashboard(LocalDateTime.now(), memories, reminders)
-                }
+            try {
+                combine(
+                    memoryRepository.observeAll(),
+                    reminderRepository.observeAll(),
+                    clockTicker()
+                ) { memories, reminders, _ -> memories to reminders }
+                    .collect { (memories, reminders) ->
+                        _uiState.value = buildDashboard(LocalDateTime.now(), memories, reminders)
+                    }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _uiState.value = HomeUiState.Error("Unable to load dashboard data.")
+            }
         }
     }
 

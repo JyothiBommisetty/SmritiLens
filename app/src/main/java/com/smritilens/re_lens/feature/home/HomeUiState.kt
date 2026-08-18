@@ -5,6 +5,8 @@ import com.smritilens.re_lens.core.model.ReminderStatus
 sealed interface HomeUiState {
     data object Loading : HomeUiState
 
+    data class Error(val message: String) : HomeUiState
+
     data class Dashboard(
         val greeting: String,
         val currentDay: String,

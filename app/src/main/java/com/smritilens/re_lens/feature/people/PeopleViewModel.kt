@@ -7,6 +7,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
@@ -16,10 +17,14 @@ class PeopleViewModel @Inject constructor(
 ) : ViewModel() {
 
     val uiState: StateFlow<PeopleUiState> = personRepository.observePeopleWithFaceCount()
-        .map { rows ->
+        .map<_, PeopleUiState> { rows ->
             PeopleUiState.Content(
                 people = rows.map { it.person.toPerson(it.faceAngleCount) }
             )
+        }
+        .catch { e ->
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            emit(PeopleUiState.Error("Unable to load people."))
         }
         .stateIn(
             scope = viewModelScope,

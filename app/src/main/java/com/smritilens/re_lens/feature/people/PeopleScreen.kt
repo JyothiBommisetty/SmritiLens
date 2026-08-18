@@ -48,6 +48,11 @@ fun PeopleScreen(
         when (val state = uiState) {
             PeopleUiState.Loading -> LoadingIndicator(label = "Loading")
 
+            is PeopleUiState.Error -> EmptyState(
+                title = "Something went wrong",
+                description = state.message
+            )
+
             is PeopleUiState.Content -> {
                 if (state.people.isEmpty()) {
                     EmptyState(

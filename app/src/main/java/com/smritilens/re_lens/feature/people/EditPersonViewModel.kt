@@ -26,14 +26,19 @@ class EditPersonViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            personRepository.getPerson(personId)?.let { person ->
-                _uiState.update {
-                    it.copy(
-                        name = person.name,
-                        relationship = person.relationship,
-                        notes = person.notes.orEmpty()
-                    )
+            try {
+                personRepository.getPerson(personId)?.let { person ->
+                    _uiState.update {
+                        it.copy(
+                            name = person.name,
+                            relationship = person.relationship,
+                            notes = person.notes.orEmpty()
+                        )
+                    }
                 }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _uiState.update { it.copy(errorMessage = "Could not load person details.") }
             }
         }
     }
@@ -61,17 +66,22 @@ class EditPersonViewModel @Inject constructor(
         _uiState.update { it.copy(isSaving = true) }
 
         viewModelScope.launch {
-            personRepository.getPerson(personId)?.let { person ->
-                personRepository.update(
-                    person.copy(
-                        name = state.name.trim(),
-                        relationship = state.relationship.trim(),
-                        notes = state.notes.trim().takeIf { it.isNotBlank() },
-                        updatedAt = LocalDateTime.now()
+            try {
+                personRepository.getPerson(personId)?.let { person ->
+                    personRepository.update(
+                        person.copy(
+                            name = state.name.trim(),
+                            relationship = state.relationship.trim(),
+                            notes = state.notes.trim().takeIf { it.isNotBlank() },
+                            updatedAt = LocalDateTime.now()
+                        )
                     )
-                )
+                }
+                _uiState.update { it.copy(isSaving = false, isSaved = true) }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _uiState.update { it.copy(isSaving = false, errorMessage = "Could not save changes. Please try again.") }
             }
-            _uiState.update { it.copy(isSaving = false, isSaved = true) }
         }
     }
 

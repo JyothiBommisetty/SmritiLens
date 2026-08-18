@@ -57,6 +57,7 @@ fun PersonDetailScreen(
 ) {
     val viewModel: PersonDetailViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsState()
+    val deleteErrorMessage by viewModel.deleteErrorMessage.collectAsState()
     var showDeleteDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -102,6 +103,15 @@ fun PersonDetailScreen(
                     onClick = { showDeleteDialog = true },
                     modifier = Modifier.fillMaxWidth()
                 )
+                deleteErrorMessage?.let { error ->
+                    Text(
+                        text = error,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
                 SectionHeader(title = "Memories", subtitle = "Moments shared together")
                 if (uiState.memories.isEmpty()) {

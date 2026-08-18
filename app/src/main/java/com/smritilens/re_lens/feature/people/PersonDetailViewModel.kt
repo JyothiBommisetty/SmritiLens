@@ -11,8 +11,10 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -31,6 +33,9 @@ class PersonDetailViewModel @Inject constructor(
     private val _isDeleted = MutableSharedFlow<Unit>()
     val isDeleted: MutableSharedFlow<Unit> = _isDeleted
 
+    private val _deleteErrorMessage = MutableStateFlow<String?>(null)
+    val deleteErrorMessage: StateFlow<String?> = _deleteErrorMessage.asStateFlow()
+
     val uiState: StateFlow<PersonDetailUiState> = combine(
         personRepository.observePerson(personId),
         faceCaptureRepository.observeByPersonId(personId),
@@ -48,17 +53,21 @@ class PersonDetailViewModel @Inject constructor(
 
     fun delete() {
         viewModelScope.launch {
-            personRepository.getPerson(personId)?.let { person ->
-                // Free the person's on-disk images alongside the database rows:
-                // wizard captures live under face_captures/{personId}/, while a
-                // promoted unknown-person snapshot can live under
-                // recognition_captures/, so both are removed here.
+            try {
+                val person = personRepository.getPerson(personId)
+                if (person == null) {
+                    _deleteErrorMessage.value = "Person not found."
+                    return@launch
+                }
                 fileStorageManager.deleteCapturesFor(personId)
                 person.snapshotPath?.let { path ->
                     fileStorageManager.delete(File(path))
                 }
                 personRepository.delete(person)
                 _isDeleted.emit(Unit)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _deleteErrorMessage.value = "Could not delete person. Please try again."
             }
         }
     }

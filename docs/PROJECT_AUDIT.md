@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `6df883c` (Task 8.21 — Promote Camera and Conversation Actions). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `553da37` (Task 8.22 — Remove Dead Audio Capture Code). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` (608 tests, 0 failures, 0 errors), `compileDebugAndroidTestKotlin` and `lintDebug` (0 errors, version-update notices only) all pass.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -793,6 +793,7 @@ dragged down by 2 remaining stub screens and orphaned image file lifecycle.
 
 ```
 6df883c Task 8.21: Promote Camera and Conversation Actions
+553da37 Task 8.22: Remove Dead Audio Capture Code
 be9fccb Task 8.9: OnboardingViewModel error handling
 0e94c41 Task 8.8: SplashViewModel error handling
 3d3bb57 Task 8.7: PeopleViewModel error handling

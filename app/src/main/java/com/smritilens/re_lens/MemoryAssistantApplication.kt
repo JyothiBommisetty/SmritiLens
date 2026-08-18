@@ -17,6 +17,7 @@ class MemoryAssistantApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        System.loadLibrary("sqlcipher")
         conversationDurability.start()
         reminderScheduling.start()
     }

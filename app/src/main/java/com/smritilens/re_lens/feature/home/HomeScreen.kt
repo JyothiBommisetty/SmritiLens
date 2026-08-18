@@ -102,6 +102,18 @@ private fun DashboardScreen(
                     timeText = state.currentTime
                 )
 
+                SectionHeader(title = "Quick Start", subtitle = "What would you like to do right now?")
+                QuickActionButton(
+                    title = "Who Is This?",
+                    subtitle = "Recognize the person in front of you",
+                    onClick = onNavigateToRecognition
+                )
+                QuickActionButton(
+                    title = "Start Conversation",
+                    subtitle = "Chat and remember a moment",
+                    onClick = onNavigateToConversation
+                )
+
                 SectionHeader(title = "Positive memory", subtitle = "A memory to hold on to")
                 val positiveMemoryId = state.positiveMemoryId
                 PositiveMemoryCard(
@@ -138,16 +150,6 @@ private fun DashboardScreen(
                     title = "Family & Friends",
                     subtitle = "View and manage the people you know",
                     onClick = onNavigateToPeople
-                )
-                QuickActionButton(
-                    title = "Who Is This?",
-                    subtitle = "Recognize the person in front of you",
-                    onClick = onNavigateToRecognition
-                )
-                QuickActionButton(
-                    title = "Start Conversation",
-                    subtitle = "Chat and remember a moment",
-                    onClick = onNavigateToConversation
                 )
                 QuickActionButton(
                     title = "Search Memory",

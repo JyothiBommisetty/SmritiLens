@@ -322,7 +322,7 @@ yet.
 | Sync payload | `SyncPayload` (people, embeddings, memories, unknown-people, reminders, timestamps) |
 | Sync snapshot | `SyncSnapshot` (reads all repositories in a single consistent snapshot) |
 | Sync transport | `SyncTransport` contract + `NoSyncTransportProvider` stub |
-| Pairing storage | `PairConfigEntity` (`pair_configs`) + DAO/repo implemented, **unconsumed** |
+| Pairing storage | `PairConfigEntity` (`pair_configs`) + DAO/repo implemented; written locally by `CaregiverSetupScreen` (caregiver name + phone) |
 | Caregiver approval | `PersonEntity.isApprovedByCaregiver: Boolean` (APPROVED/UNREVIEWED only; REJECTED deferred to Phase 8); `CaregiverStatus` enum on `UnknownPersonEntity` (UNREVIEWED/APPROVED/REJECTED) |
 | Settings screen | Real UI — shows sync status, cache age, data counts; sync button present but no transport |
 | Network deps | None |
@@ -381,14 +381,15 @@ All routes are `@Serializable` types in `navigation/NavRoutes.kt`, wired in
 | `CameraRoute`                    | `personId?`,`captureAngle?` | `feature/camera` | Live preview + capture + detection |
 | `ConversationRoute`              | —                 | `feature/conversation`           | Conversation (real-time STT + memory pipeline) |
 | `MemoryRoute`                    | —                 | `feature/memory`                 | Memory search + browse + detail  |
-| `RemindersRoute`                 | —                 | `feature/reminders`              | Patient reminders (placeholder)  |
-| `EmergencyRoute`                 | —                 | `feature/emergency`              | Emergency contact (placeholder)  |
+| `RemindersRoute`                 | —                 | `feature/reminders`              | Patient reminders (real UI + scheduling) |
+| `EmergencyRoute`                 | —                 | `feature/emergency`              | Emergency contact + caregiver dialer     |
 | `SettingsRoute`                  | —                 | `feature/settings`               | Settings + sync status           |
 
-Home quick actions map as: "Who Is This?" → `CameraRoute()`,
-"Start Conversation" → `ConversationRoute`, "Search Memory" → `MemoryRoute`,
-"Emergency" → `EmergencyRoute`; top-bar icons/actions reach People, Reminders,
-Onboarding, and Settings.
+Home quick actions are split into two sections: a **"Quick Start"** section
+at the top (visible without scrolling) with "Who Is This?" → `RecognitionRoute`
+and "Start Conversation" → `ConversationRoute`, and a **"Quick actions"** grid
+below with How It Works, Family & Friends, Search Memory, Reminders, Emergency,
+Settings, and Review Unknown People.
 
 ---
 
@@ -399,6 +400,8 @@ Onboarding, and Settings.
 | **Patient conversation**        | Full UI (start/pause/resume/stop) + Vosk STT + Gemma summarizer + durable artifact processing → Room (memory + reminder) | Background processing, conversation history browsing |
 | **Face recognition**            | Live ML Kit detection; 5-angle capture + FaceNet embedding; `FaceRecognitionEngineImpl` + `EmbeddingMatcher`; score persistence; UnknownPerson flow | On-device verification, vector index for large galleries |
 | **Memory creation**             | Full pipeline (conversation → summarize → extract → build → Room); search UI with text/person/date filtering; Home dashboard reads Room | Memory editing, memory deletion, import/export |
+| **Reminders**                   | Write path (conversation → `DeterministicReminderEngine` → Room); read path (Home card + `RemindersScreen`); scheduling via `AlarmManager` + `BOOT_COMPLETED`; notifications via `ReminderNotificationManager` | Recurring reminders, patient history |
+| **Emergency**                   | Caregiver contact display, system dialer integration, safety guidance steps | Additional emergency services, GPS location sharing |
 | **Caregiver synchronization**   | Transport-independent sync domain (`SyncCoordinator`, `SyncPayloadBuilder`, `ConflictResolver`, `SyncStatusStore`); settings screen shows sync status | Transport implementation (Firebase/P2P), pairing UI |
 
 See `SEQUENCE_DIAGRAMS.md` for step-by-step interaction diagrams of each flow

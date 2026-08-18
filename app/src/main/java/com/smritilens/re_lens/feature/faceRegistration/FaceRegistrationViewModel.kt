@@ -89,12 +89,13 @@ class FaceRegistrationViewModel @Inject constructor(
      */
     fun onRetake() {
         viewModelScope.launch {
-            faceCaptureRepository.deleteByPersonId(personId)
-            faceEmbeddingRepository.deleteByPersonId(personId)
-            // Old capture files are no longer referenced by any database row
-            // after the deletes above; free them too so a retake does not leave
-            // orphaned images under face_captures/{personId}/.
-            fileStorageManager.deleteCapturesFor(personId)
+            try {
+                faceCaptureRepository.deleteByPersonId(personId)
+                faceEmbeddingRepository.deleteByPersonId(personId)
+                fileStorageManager.deleteCapturesFor(personId)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+            }
         }
         _uiState.value = RegistrationFlowReducer.retake(personId, personName)
     }

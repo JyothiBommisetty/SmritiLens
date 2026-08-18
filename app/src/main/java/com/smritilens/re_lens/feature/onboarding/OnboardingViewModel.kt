@@ -10,13 +10,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/**
- * Exposes the static Onboarding content. There is no mutable state or side
- * effect here, so this ViewModel is intentionally logic-free; the content
- * model itself is unit-tested in [com.smritilens.re_lens.feature.onboarding.
- * OnboardingContentTest]. [complete] persists the first-launch flag so later
- * app starts route straight to Home.
- */
 @HiltViewModel
 class OnboardingViewModel @Inject constructor(
     private val appPreferences: AppPreferences
@@ -26,9 +19,22 @@ class OnboardingViewModel @Inject constructor(
         MutableStateFlow<OnboardingUiState>(OnboardingUiState.Content.default())
     val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
 
+    private val _completionSuccess = MutableStateFlow<Boolean?>(null)
+    val completionSuccess: StateFlow<Boolean?> = _completionSuccess.asStateFlow()
+
     fun complete() {
         viewModelScope.launch {
-            appPreferences.setOnboardingCompleted(true)
+            try {
+                appPreferences.setOnboardingCompleted(true)
+                _completionSuccess.value = true
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _completionSuccess.value = false
+            }
         }
+    }
+
+    fun clearCompletionResult() {
+        _completionSuccess.value = null
     }
 }

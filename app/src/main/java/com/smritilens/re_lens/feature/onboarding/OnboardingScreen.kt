@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -33,7 +34,19 @@ fun OnboardingScreen(
     viewModel: OnboardingViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val completionSuccess by viewModel.completionSuccess.collectAsState()
     val content = uiState as? OnboardingUiState.Content ?: return
+
+    LaunchedEffect(completionSuccess) {
+        when (completionSuccess) {
+            true -> {
+                viewModel.clearCompletionResult()
+                onGetStarted()
+            }
+            false -> viewModel.clearCompletionResult()
+            null -> Unit
+        }
+    }
 
     AppScaffold(title = "Get Started", onBack = onBack) {
         Column(
@@ -67,10 +80,7 @@ fun OnboardingScreen(
             Spacer(modifier = Modifier.height(Spacing.SM))
             PrimaryButton(
                 text = "Get started",
-                onClick = {
-                    viewModel.complete()
-                    onGetStarted()
-                },
+                onClick = { viewModel.complete() },
                 modifier = Modifier.fillMaxWidth()
             )
             SecondaryButton(

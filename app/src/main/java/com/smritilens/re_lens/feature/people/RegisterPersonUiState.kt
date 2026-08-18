@@ -6,7 +6,8 @@ data class RegisterPersonUiState(
     val notes: String = "",
     val isSubmitted: Boolean = false,
     val isSaving: Boolean = false,
-    val isSaved: Boolean = false
+    val isSaved: Boolean = false,
+    val errorMessage: String? = null
 ) {
     val nameError: Boolean
         get() = isSubmitted && name.isBlank()

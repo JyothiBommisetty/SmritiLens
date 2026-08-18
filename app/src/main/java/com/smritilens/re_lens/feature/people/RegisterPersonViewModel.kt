@@ -45,21 +45,26 @@ class RegisterPersonViewModel @Inject constructor(
         _uiState.update { it.copy(isSaving = true) }
 
         viewModelScope.launch {
-            val now = LocalDateTime.now()
-            personRepository.insert(
-                PersonEntity(
-                    personId = UUID.randomUUID().toString(),
-                    name = state.name.trim(),
-                    relationship = state.relationship.trim(),
-                    notes = state.notes.trim().takeIf { it.isNotBlank() },
-                    snapshotPath = null,
-                    highestConfidenceScore = null,
-                    isApprovedByCaregiver = false,
-                    createdAt = now,
-                    updatedAt = now
+            try {
+                val now = LocalDateTime.now()
+                personRepository.insert(
+                    PersonEntity(
+                        personId = UUID.randomUUID().toString(),
+                        name = state.name.trim(),
+                        relationship = state.relationship.trim(),
+                        notes = state.notes.trim().takeIf { it.isNotBlank() },
+                        snapshotPath = null,
+                        highestConfidenceScore = null,
+                        isApprovedByCaregiver = false,
+                        createdAt = now,
+                        updatedAt = now
+                    )
                 )
-            )
-            _uiState.update { it.copy(isSaving = false, isSaved = true) }
+                _uiState.update { it.copy(isSaving = false, isSaved = true) }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _uiState.update { it.copy(isSaving = false, errorMessage = "Could not save person. Please try again.") }
+            }
         }
     }
 }

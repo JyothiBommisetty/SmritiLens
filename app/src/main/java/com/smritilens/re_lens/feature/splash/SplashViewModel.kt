@@ -26,10 +26,15 @@ class SplashViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             delay(Constants.SPLASH_DURATION_MS)
-            val completed = appPreferences.onboardingCompleted.first()
-            _uiState.value = when (OnboardingRouting.splashRoute(completed)) {
-                SplashDestination.Home -> SplashUiState.NavigateToHome
-                SplashDestination.Onboarding -> SplashUiState.NavigateToOnboarding
+            try {
+                val completed = appPreferences.onboardingCompleted.first()
+                _uiState.value = when (OnboardingRouting.splashRoute(completed)) {
+                    SplashDestination.Home -> SplashUiState.NavigateToHome
+                    SplashDestination.Onboarding -> SplashUiState.NavigateToOnboarding
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _uiState.value = SplashUiState.NavigateToHome
             }
         }
     }

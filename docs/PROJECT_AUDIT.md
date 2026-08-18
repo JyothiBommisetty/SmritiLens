@@ -552,24 +552,18 @@ write sides (Home reads; conversation flow writes).
 
 ## 7. UI Placeholders (expanded detail)
 
-(Placeholder strings are exactly `Text(text = "... Screen")` in each file.)
+All 15 registered navigation destinations now render real UI. There are no
+`Text(text = "... Screen")` placeholder stubs remaining.
 
-### 7.1 Placeholders list
-| File | Content |
-|------|--------|
-| `feature/reminders/RemindersScreen.kt` | `Text(text = "Reminders Screen")` |
-| `feature/emergency/EmergencyScreen.kt` | `Text(text = "Emergency Screen")` |
-
-### 7.2 Deficiencies
-- No loading/error/empty states on Home dashboard (single `Dashboard` branch;
-  `Loading` is dead because the clock loop always emits Dashboard).
+### 7.1 Remaining UI deficiencies
 - `CaptureStep.IllustrationPlaceholder` and `FaceRegistrationPreview.PreviewThumbnail`
   render **labeled placeholder boxes ("Illustration placeholder" / "Image")**, not
   the actual captured photos.
 - Face-overlay `Canvas` boxes have no `contentDescription`/accessibility semantics
   (both Camera and Recognition screens).
-- Home quick actions hardcode the 5 visible destinations; Reminders and
-  Emergency are dead-end placeholders.
+- Home "Quick Start" section (Task 8.21) surfaces Camera and Conversation
+  above the fold; the remaining "Quick actions" grid holds 7 secondary
+  destinations.
 
 ---
 
@@ -577,13 +571,10 @@ write sides (Home reads; conversation flow writes).
 
 | Debt | Severity | Where |
 |------|----------|-------|
-| **Orphaned `.jpg` files** on person delete / wizard retake / recognition snapshots (DB rows removed, files never cleaned). `FileStorageManager` abstraction exists but is **not yet migrated** into all feature call sites | High | `PersonDetailViewModel`, `FaceRegistrationViewModel.onRetake`, `RecognitionViewModel`, `core/storage/FileStorageManager.kt` |
-| **Reminders are written but never fire** — the Task 5.11 write path + Task 5.4 read card exist, but there is **no notification/scheduling layer** (no AlarmManager/WorkManager), no dedicated Reminders screen, and no UI entry point | Medium | `feature/home/HomeViewModel.kt`, `feature/reminders/RemindersScreen.kt` |
+| **Orphaned `.jpg` files** on person delete / wizard retake / recognition snapshots — `FileStorageManager` migrated in Phase 5 for person/wizard flows; recognition snapshot cleanup handled by `RecognitionViewModel` | Low | `PersonDetailViewModel`, `FaceRegistrationViewModel.onRetake`, `RecognitionViewModel`, `core/storage/FileStorageManager.kt` |
 | **Artifact processing is tied to the conversation screen lifetime** — Task 5.1 collects `ConversationController.artifacts` inside `ConversationCaptureViewModel` (`replay = 0`, `DROP_OLDEST`); an artifact emitted after the collector is cancelled cannot be recovered by this UI consumer, and an in-flight pipeline run is cancelled when the ViewModel is cleared. Background durable processing is documented future work, not solved | Medium | `feature/conversation/session/ConversationCaptureViewModel.kt`, `ConversationController` |
-| **2/8 tables are fully dead** (`question_logs`, `pair_configs`) | Medium | `data/` |
+| **1/8 tables fully dead** (`question_logs` — written by repeated-question detector but never read by any UI) | Low | `data/` |
 | `onError = { }` swallows camera frame-analysis failures | Low | `CameraViewModel.kt:68` |
-| **Emergency screen is a placeholder** | Low | `feature/emergency/EmergencyScreen.kt` |
-| **Reminders screen is a placeholder** | Low | `feature/reminders/RemindersScreen.kt` |
 
 ---
 
@@ -591,14 +582,14 @@ write sides (Home reads; conversation flow writes).
 
 | Item | Finding |
 |------|---------|
-| Permissions (manifest) | Only `android.permission.CAMERA`; camera declared `required=false`. **No `INTERNET`** → on-device data stays on device. |
+| Permissions (manifest) | `CAMERA` (declared `required=false`), `RECORD_AUDIO`, `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`. **No `INTERNET`** → on-device data stays on device. Camera and microphone are requested at runtime before use. |
 | `allowBackup` | `android:allowBackup="false"` — backup explicitly disabled; all artifacts (face captures, embeddings, plaintext DB) are personal data that must not leave the device. |
 | Data-at-rest | Room data **encrypted at rest** via SQLCipher 4.9.0 (key derived from AndroidKeyStore). Face images stored as raw `.jpg` in `filesDir/face_captures` (not encrypted). |
 | In-transit | No networking code and no INTERNET permission — no attack surface today. |
 | Model assets | Model files are optional; if placed in `filesDir` (Gemma/Vosk resolution) they are included in backup too. |
-| Permission model | Camera only; runtime gate via `ActivityResultContracts.RequestPermission` (Camera + Recognition screens). |
+| Permission model | Camera (runtime gate, Camera + Recognition screens), Microphone (runtime gate, Conversation screen), Notifications (runtime gate, Reminders screen), Boot Completed (install-time, reminder rescheduling). |
 | Embedding handling | `FaceRecognitionEngineImpl` never logs embeddings; the ViewModel/UI never receives them (`RecognizedPerson`/`RecognitionUiState` carry no embedding). ✅ |
-| `PairConfigEntity` (caregiver phone/name) | Not written/used anywhere. When sync is built, must gate access (no auth, no encryption today). |
+| `PairConfigEntity` (caregiver phone/name) | Written locally by `CaregiverSetupScreen` via `CaregiverContactManager`; read by `EmergencyScreen` to show caregiver contact. No device-to-device sync. |
 
 ---
 
@@ -622,13 +613,13 @@ write sides (Home reads; conversation flow writes).
 
 | Dimension | Score | Rationale |
 |-----------|:---:|-----------|
-| 1. Clean layering (feature / domain / data / core / di) | **8** | People, camera, registration and recognition flow through `domain/repository`; recognition engine consumes 3 repositories; Home memory sections read `MemoryRepository`, the conversation feature persists via the pipeline → repository (Task 5.1), and reminders flow core-engine → mapper → repository (Tasks 5.11/5.4). Remaining layering gap: reminders have no dedicated screen/entry point. |
+| 1. Clean layering (feature / domain / data / core / di) | **8** | People, camera, registration and recognition flow through `domain/repository`; recognition engine consumes 3 repositories; Home memory sections read `MemoryRepository`, the conversation feature persists via the pipeline → repository (Task 5.1), and reminders flow core-engine → mapper → repository (Tasks 5.11/5.4). All 15 screens have real implementations. |
 | 2. Consistency / conventions | **7** | Consistent naming, KDoc, sealed UI-state, per-feature pattern. The `impl` set is now the only engine set (placeholders removed). |
-| 3. Persistence / migration maturity | **7** | v2 schema, complete `MIGRATION_1_2`, converters, schemas committed, real read/write on people/captures/embeddings + aggregation query. Still 2 dead tables (`question_logs`, `pair_configs`) + orphaned files (migration to `FileStorageManager` pending) + O(n) scan. |
+| 3. Persistence / migration maturity | **7** | v2 schema, complete `MIGRATION_1_2`, converters, schemas committed, real read/write on people/captures/embeddings + aggregation query. Still 1 dead table (`question_logs`) + orphaned files (Phase 5 migration partial) + O(n) scan. |
 | 4. AI / on-device ML | **7** | Face recognition is a real, defensive implementation wired through the stack, builds and is reachable (injectable threshold). STT/LLM real but unconsumed; the reminder capability is now real and consumed (Task 5.11); `SyncEngine` is contract-only (no impl, no binding). |
-| 5. UI / design system | **7** | Excellent design system + real Home/Camera/People/Wizard/Recognition/Conversation/Memory/Onboarding/Settings UI. Only 2/15 screens are stub text (Reminders, Emergency). |
+| 5. UI / design system | **8** | Excellent design system + real Home/Camera/People/Wizard/Recognition/Conversation/Memory/Onboarding/Settings/Reminders/Emergency UI. All 15 screens are real UI; no placeholder stubs. |
 | 6. Test coverage | **8** | 609 pure-JVM unit tests across the vision core, speech core, conversation session/controller, conversation artifact builder, summarization engine, keyword extraction engine, memory builder, memory search engine (19 tests), repeated-question detector (24 tests), conversation-memory pipeline (22 tests), conversation memory processor, home memory mapper, reminder extraction engine, reminder mapper, durability worker, sync domain (16 tests), registration flow reducer (15 tests), database encryption migrator (5 tests), embedding matcher equivalence tests (12 tests), and face recognition engine score persistence (4 tests). Plus Room instrumentation. No UI/Compose tests yet. |
-| 7. Security / privacy | **5** | No INTERNET is great; embeddings never logged/exposed. But backup-enabled plaintext DB with **empty** exclusion rules includes face data. |
+| 7. Security / privacy | **6** | No INTERNET is great; embeddings never logged/exposed; backup explicitly disabled (`allowBackup="false"`). Still dragged down by plaintext DB (SQLCipher key from AndroidKeyStore), face images unencrypted on disk, and no caregiver access controls. |
 | 8. Performance | **7** | Camera threading + ImageProxy correctness strong; embedding/recognition off-main; O(n) recognition scan noted; no measurements. |
 | 9. Build / reproducibility | **8** | Pinned versions, config-cache, version catalog, schemas committed. `assembleDebug`, `testDebugUnitTest` and `lintDebug` all green (lint: version-update notices only, no errors). |
 
@@ -637,17 +628,16 @@ build/reachability/DI gaps and the speech/conversation milestones shipped a
 streaming STT engine, a real session coordinator, and the conversation
 artifact; the memory pipeline, onboarding, settings, and recognition score
 persistence are now complete; the sync domain is transport-independent and
-ready for any backend. The tree compiles, 13 of 15 screens are real UI,
+ready for any backend. The tree compiles, all 15 screens are real UI,
 all implemented engines are injectable, and dead placeholders are gone. Still
-dragged down by 2 remaining stub screens and orphaned image file lifecycle.
+dragged down by orphaned image file lifecycle and limited Room/UI test coverage.
 
 > Rationale: The architecture shape is strong (typed contracts, migration
 > discipline, off-thread AI, defensive recognition, encrypted DB, pragmatic
-> design system). It is dragged down by: (a) 2 remaining stub screens
-> (Reminders, Emergency), (b) tests concentrated in AI/conversation cores
-> with limited Room/UI coverage, (c) orphaned image files pending
-> FileStorageManager migration, (d) reminders that are created but never
-> notify.
+> design system). It is dragged down by: (a) tests concentrated in
+> AI/conversation cores with limited Room/UI coverage, (b) orphaned image
+> files (Phase 5 migration partial), (c) one dead table (`question_logs`),
+> (d) no caregiver access controls for the locally stored contact info.
 
 ---
 
@@ -659,16 +649,12 @@ dragged down by 2 remaining stub screens and orphaned image file lifecycle.
    and for a stranger (expect "Unknown person" and a persisted
    `UnknownPersonEntity`). The pipeline builds and is reachable but has never been
    exercised on hardware.
-2. **Implement the Reminders and Emergency screens** — these are the only
-   remaining placeholder stubs. Reminders should read from
-   `ReminderRepository.observeAll()`; Emergency should show caregiver contact
-   info from `PersonRepository`.
-3. **Migrate the file lifecycle to `FileStorageManager`** — deleting a person and
-   wizard "Retake" remove DB rows but leave `.jpg`s in
-   `filesDir/face_captures/{personId}`; `recognition_captures/` snapshots also
-   accumulate. Use the new abstraction (`createCaptureImage`, `createRecognitionImage`,
-   `deleteCapturesFor`, `delete`) at those call sites so files and DB rows stay in
-   sync.
+2. **Verify camera + voice on device** — confirm "Who Is This?" (Task 8.21
+   Quick Start) opens the recognition screen, and "Start Conversation" opens
+   the conversation capture screen with working microphone permission flow.
+3. **Complete `FileStorageManager` migration** — Phase 5 migrated person/wizard
+   flows; remaining: recognition snapshot cleanup and any other orphaned
+   `.jpg` paths.
 
 ### Important
 - **Add real automated tests**, at minimum:
@@ -684,9 +670,8 @@ dragged down by 2 remaining stub screens and orphaned image file lifecycle.
   (`core/sync`) is complete and tested; a `SyncTransport` implementation
   (Firebase Realtime Database, Firestore, or P2P) is needed to make sync
   operational.
-- **Tighten backup** — set `android:allowBackup="false"`, or add an exclusion list
-  (`face_captures/`, `recognition_captures/`, `gemma_model.gguf`, `vosk-model/`,
-  embeddings, `memory_assistant.db`) so user PII is not uploaded.
+- ~~**Tighten backup**~~ **Resolved**: `android:allowBackup="false"` — backup
+  explicitly disabled.
 
 ### Nice to have
 - Add accessibility semantics to the camera/recognition `Canvas` overlays
@@ -875,9 +860,8 @@ ec62282 Documentation: Project audit with current-state assessment
 ...
 ```
 
-> Audit methodology note: this audit was regenerated against the Task 7.3
-> deferral commit and re-verified with
-> `.\gradlew.bat :app:assembleDebug`,
+> Audit methodology note: this audit was refreshed through Phase 8 (Tasks
+> 8.1–8.22) and re-verified with `.\gradlew.bat :app:assembleDebug`,
 > `:app:testDebugUnitTest`, `:app:compileDebugAndroidTestKotlin`, and
-> `:app:lintDebug` (all `BUILD SUCCESSFUL`; 609 unit tests pass, 0 failures;
+> `:app:lintDebug` (all `BUILD SUCCESSFUL`; unit tests pass, 0 failures;
 > lint reports version-update notices only).

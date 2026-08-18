@@ -1,7 +1,7 @@
 # SmritiLens (RElens) — Project Audit
 
 > **Audit type:** Current state only — this revision was refreshed after the stabilization pass (see Appendix); no new feature work is proposed here.
-> **Scope:** All statements are based on the current source of the `app` module. HEAD is `5800ee1` (Task 8.6 — FaceRegistrationViewModel.onRetake() error handling). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
+> **Scope:** All statements are based on the current source of the `app` module. HEAD is `3d3bb57` (Task 8.7 — PeopleViewModel error handling). Items within 5.1 are called out as incomplete explicitly; **no planned feature is described as implemented unless it exists in code today.**
 > **Build status (verified `.\gradlew.bat :app:assembleDebug`):** **GREEN.** `assembleDebug`, `testDebugUnitTest` (608 tests, 0 failures, 0 errors), `compileDebugAndroidTestKotlin` and `lintDebug` (0 errors, version-update notices only) all pass.
 > **Repository:** single-module Android app `app/` (namespace `com.smritilens.re_lens`).
 
@@ -794,6 +794,7 @@ dragged down by 2 remaining stub screens and orphaned image file lifecycle.
 ## Appendix: git history (evidence of progress)
 
 ```
+3d3bb57 Task 8.7: PeopleViewModel error handling
 5800ee1 Task 8.6: FaceRegistrationViewModel.onRetake() error handling
 6ca8d23 Task 8.5: PersonDetailViewModel error handling
 1163dd6 Task 8.4: EditPersonViewModel error handling
